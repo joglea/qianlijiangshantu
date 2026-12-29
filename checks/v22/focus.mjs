@@ -17,6 +17,44 @@ const list = names.length
     ? Object.keys(source).sort()
     : ["0803"];
 const base = process.env.QIANLI_URL || "http://127.0.0.1:4190/";
+const allAngles = solo && version === "after" && !names.length;
+const angles = allAngles
+  ? JSON.parse(fs.readFileSync("checks/v21/after/slopes.json")).items
+  : null;
+const sweep = { items: {}, errors: [], passed: false };
+if (allAngles) fs.mkdirSync(root + "after/", { recursive: true });
+async function captureAngles(id) {
+  const key = "M-" + id;
+  const records = (sweep.items[key] = {});
+  for (const angle of Object.keys(angles[key])) {
+    if (angle === "brush" || angle === "macro") continue;
+    await p.evaluate(
+      (angle) => document.querySelector('[data-view="' + angle + '"]').click(),
+      angle,
+    );
+    await frames(7);
+    await p.waitForFunction(
+      () => document.querySelector("#solo").dataset.rockPending !== "1",
+    );
+    const shot = await p.screenshot({
+      clip: { x: 0, y: 0, width: 480, height: 320 },
+    });
+    const img = sharp(shot);
+    await img
+      .clone()
+      .jpeg({ quality: 96 })
+      .toFile(root + "after/" + key + "-" + angle + ".jpg");
+    const gray = await img.resize(220).greyscale().raw().toBuffer();
+    records[angle] = { ink: gray.filter((x) => x < 141).length };
+    if (angle === "front")
+      assert.equal(
+        await p.evaluate(
+          () => document.querySelector("#solo").dataset.rockCount,
+        ),
+        "0",
+      );
+  }
+}
 const output = { passed: false, errors: [], rows: {} };
 const save = () =>
   fs.writeFileSync(dir + "data.json", JSON.stringify(output, null, 1));
@@ -110,6 +148,7 @@ try {
       await p.evaluate((k) => (location.hash = "M-" + k), id);
       await p.waitForSelector('#solo[data-loaded="M-' + id + '"]');
       await frames(3);
+      if (allAngles) await captureAngles(id);
       let prev = 0;
       for (const i of [4, 6, 9, 11, 13]) {
         await p.evaluate(
@@ -130,6 +169,12 @@ try {
           () => document.querySelector("#solo").dataset.rockCount,
         );
         shots[i] = await measure(id, i, { detail: +data || 0 });
+        if (allAngles && (i === 4 || i === 9)) {
+          const name = i === 4 ? "brush" : "macro";
+          const photo = dir + id + "-" + i + ".jpg";
+          sweep.items["M-" + id][name] = { edge: shots[i].edge };
+          fs.copyFileSync(photo, root + "after/M-" + id + "-" + name + ".jpg");
+        }
       }
     } else {
       await p.goto(base + "?review&item=M-" + id + "&angle=back");
@@ -158,6 +203,8 @@ try {
             full: q.display.includes("peak" + k),
             speed: q.fastTravel,
             detail: q.rockCount || 0,
+            tiers: q.rockTiers,
+            sources: q.rockSources,
             eye: q.eye,
             clearance: q.eye[1] - q.surface,
           };
@@ -175,6 +222,13 @@ try {
     save();
   }
   assert.deepEqual(output.errors, []);
+  if (allAngles) {
+    sweep.passed = true;
+    fs.writeFileSync(
+      root + "after/slopes.json",
+      JSON.stringify(sweep, null, 1),
+    );
+  }
   output.passed = true;
 } finally {
   save();
