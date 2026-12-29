@@ -26,7 +26,16 @@ try {
   ]) {
     await p.goto(url + "?review&" + q);
     await p.waitForSelector("#loading", { state: "hidden", timeout: 16000 });
-    await p.waitForTimeout(370);
+    // The loading panel can close before the second Spark sort. Wait
+    // for a drawn, loaded scene instead of assuming a fixed GPU latency.
+    await p.waitForFunction(
+      () => {
+        const q = window.review();
+        return q.frames > 5 && !q.missing && !q.finePending;
+      },
+      null,
+      { timeout: 30000 },
+    );
     await p.waitForLoadState("networkidle");
     const s = await p.evaluate(() => window.review());
     assert.equal(s.packing.fallbacks, 0, "Unexpected static worker failure");
@@ -50,7 +59,10 @@ try {
         window.review().rendered.some((k) => k.startsWith("mist")),
       );
     }
-    assert(s.frames > 5 && s.count > 100000);
+    assert(
+      s.frames > 5 && s.count > 100000,
+      q + " frames=" + s.frames + " count=" + s.count,
+    );
     await p.screenshot({
       path: "checks/static-" + q.split("=")[1].split("&")[0] + ".jpg",
       quality: 93,

@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十版
+# 千里江山图 · 入画　第二十一版
 
 ## 运行网页
 
@@ -12,28 +12,37 @@ npm run preview
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
 
-## 第二十版　十一处飞瀑
+## 第二十一版　山色、飞瀑与卷边
+
+转动鼠标时，旧版按镜头朝向混合后坡设色、山脚色带和雾色，同一座山会随着转向整片变色。本版按山体表面和山脊剖面区分原有正面与推演区域。鼠标转向仍会改变可见的表面、远近和半透明高斯的遮挡。原画模式保留正面登记。画心横向范围为 682 至 14244，纵向为 0 至 580。自由浏览保留山体背坡体积和取景留白。裁切只作用于显示，源文件保持完整。
+
+快速飞行时优先显示当前视野需要的完整模型，按 Spark 每行 2048 个记录的对齐方式控制预测加载量，避免临时跨过 8388608 条记录引起大块显存扩容。已在排序时合并高速更新。普通像素密度的屏幕在冲刺时使用原生分辨率，减速后恢复额外采样。高分屏仍受原有总像素上限约束。
+
+### 十一处飞瀑
 
 [双层瀑布](http://127.0.0.1:4190/?item=V-0501)和[亭下飞瀑](http://127.0.0.1:4190/?item=V-0402)可用 M 切换动态，F 飞入。移动端点开「近观」切换「风、水与人物动态」。系统偏好减少动态时初始关闭。原卷正面、单件静态图录和关闭动态时保持静态。主场景沿用同一条 30 秒时间轴，进入自由浏览后按实时钟循环。
 
-原画和原有瀑布模型提供水口与落点的参考。cascade20.py 逐股读取实际高斯，计算落差和位置。分段高度、岩台、水雾和池面范围依据原画推演。十一处共有 28 个末端落点和 18 处中段接水位置。cascade.js 在六个原始图块加载时追加 17,664 颗定向高斯，使用原图块的排序与绘制。原有 93,720 颗瀑布高斯的索引保留。没有新增帧循环、视频或精灵层。
+原画和原有瀑布模型提供水口与落点的参考。cascade20.py 逐股读取实际高斯，计算落差和位置。watercourse.js 为 28 股水束分别指定宽窄、偏向与转折。分段高度、湿岩、岩台、水雾和池面范围依据原画推演。十一处共有 28 个末端落点和 18 处中段接水位置。cascade.js 在六个原始图块加载时追加 43,008 颗定向高斯，使用原图块的排序与绘制。原有 93,720 颗瀑布高斯的索引保留。没有新增帧循环、视频或精灵层。
 
 水纹用匀加速下落的时间计算相位，经过岩台后重新加速。每段沿用上一段的到达时刻。喷溅的水珠沿抛物线抬升回落，薄雾渐隐，破碎的涟漪由两组沿水面切向排列的高斯构成。参数是画面尺度下的艺术设定，未进行流体力学求解。远处的细小效果逐渐淡出。
 
-[离线验收报告](./checks/v20/验收报告.html)含原卷局部和两种状态的网页截图。报告中的三维链接使用本机 4188 端口，可用 npm run preview -- --port 4188 启动。下方自动测试则使用默认预览端口 4190。
+[离线验收报告](./checks/v21/验收报告.html)含原卷局部、前后两版的瀑布、转向和卷边截图。报告中的三维链接使用本机 4188 端口，可用 npm run preview -- --port 4188 启动。下方自动测试则使用默认预览端口 4190。
 
-「千里江山图-第二十版-静态网页.zip」为独立部署包。工程增量包直接基于第十八版完整工程，已包含第十九版改动。解压一份第十八版完整工程后将第二十版增量解压覆盖到同一目录即可。无需改动历史压缩包。
+「千里江山图-第二十一版-静态网页.zip」为独立部署包。工程增量包直接基于第十八版完整工程，已包含第十九、二十版改动。解压一份第十八版完整工程后将第二十一版增量解压覆盖到同一目录即可。无需改动历史压缩包。
 
-### 第二十版复验
+发布前使用 `python pack.py --fresh` 在临时目录中生成独立构建，核对预览页面使用的脚本，再将网页包解压到子目录并启动浏览器复测。运行 `python source_package.py --incremental` 和 `python verify-delivery.py --incremental` 生成并核验工程增量。
+
+### 第二十一版复验
 
 在完整本地项目目录安装依赖，运行 npm run build 和 npm run preview。测试期间保持 dist 不变。Python 检查使用 NumPy。水流分层检查用固定机位、固定时刻比较水流、飞溅、水雾和潭面波纹各自造成的变化。飞行测试请逐条单独运行。
 
 ```powershell
-$env:QIANLI_CHECK_DIR = 'checks/v20/'
-$env:QIANLI_BASELINE = 'checks/v19/after/'
+$env:QIANLI_CHECK_DIR = 'checks/v21/'
+$env:QIANLI_BASELINE = 'checks/v20/after/'
 node checks/v20/geometry.mjs
 node checks/v20/flow.mjs
 node checks/v20/mobile.mjs
+node checks/v21/orbit.mjs
 node checks/v14/water.mjs
 node checks/v14/rapid.mjs release http://127.0.0.1:4190/ --water
 foreach ($name in 'release-heavy','release2-heavy','new-pair','new2-pair') {
@@ -57,11 +66,11 @@ node checks/v14/transitions.mjs
 node checks/v14/same.mjs
 node checks/v14/heights.mjs
 node check.mjs
-node checks/v20/report.mjs
-node checks/v20/offline.mjs
+node checks/v21/report.mjs
+node checks/v21/offline.mjs
 ```
 
-旧版对照数据随工程保留。重跑时将 QIANLI_REFERENCE_BUNDLE 指向第十九版网页包的解压目录，使用上述 rapid.mjs 命令，将 release 改为 before，new 改为 old。交替测试次序为 old-pair、new-pair、new2-pair、old2-pair，测新版前清除该变量。
+旧版对照数据随工程保留。重跑时将 QIANLI_REFERENCE_BUNDLE 指向第二十版网页包的解压目录，运行 node checks/v21/orbit.mjs --before 记录旧版转向。使用上述 rapid.mjs 命令，将 release 改为 before，new 改为 old。交替测试次序为 old-pair、new-pair、new2-pair、old2-pair，测新版前清除该变量。
 
 运行 python pack.py 打包并测试子目录部署。执行 python source_package.py --incremental 生成工程增量，再执行 python verify-delivery.py --incremental 核对基础包、工程改动、静态网页和独立模型。完整工程打包时去掉 --incremental。
 

@@ -14,7 +14,7 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第二十版-静态网页.zip')
+web=Path('千里江山图-第二十一版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
 source=increment if '--incremental' in sys.argv else full
 with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
@@ -55,6 +55,13 @@ with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
     assert build19['passed'] and build19['texture']['same']==128
     assert build19['texture']['images']==582 and build19['records']==656
     assert json.loads(dev.read('checks/v19/offline.json'))['decoded']==1934
+    build21=json.loads(dev.read('checks/v21/inspection.json'))
+    assert build21['passed'] and build21['texture']['same']==128 and build21['texture']['images']==582
+    assert build21['geometry']['extra']==43008 and len(build21['water'])==11
+    assert len(build21['orbit']['samples'])==12 and len(build21['flights'])==12
+    assert json.loads(dev.read('checks/v21/offline.json'))['views']==60
+    for path in ['watercourse.js','main.js','atlas.js','checks/v21/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes()
     build20=json.loads(dev.read('checks/v20/inspection.json'))
     assert build20['passed'] and build20['texture']['same']==128
     assert build20['geometry']['contacts']==46 and build20['geometry']['original']==93720
@@ -207,5 +214,6 @@ stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models
 report={'edition18':build18,'edition17':build17,'edition16':build16,'edition15':inspection,'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
 report['edition19']=build19
 report['edition20']=build20
+report['edition21']=build21
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)
