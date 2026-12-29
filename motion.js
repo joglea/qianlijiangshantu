@@ -57,9 +57,22 @@ export function animate(spark, mat, clock) {
     .replace(
       stamp,
       `
-   vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
    uint actor=motionId(splatIndex);
    uint materialId=actor&65535u;
+   bool endStroke=(actor&524288u)!=0u;
+   bool splitBody=(actor&1048576u)!=0u;
+   if(endStroke && (reverseGain<.001 || detailPixels<=0. || -viewCenter.z>1201.))return;
+   // Reject only centres that cannot reach Spark's own clip region.
+   // The inferred displacement is bounded by |(0,.28,-.49)| and
+   // the tree sway adds at most .019. Keep one full unit of slack on
+   // every view axis, including the change in clip W with depth.
+   if(materialId>=64000u && materialId<64384u && reverseGain>.001){
+     vec4 pre=projectionMatrix*vec4(viewCenter,1.);
+     vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
+       abs(projectionMatrix[2].xy)+vec2(clipXY);
+     if(viewCenter.z>1. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+pad)))return;
+   }
+   vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
    // The three ID blocks distinguish the original surface, rock accents
    // and trees. Restore the shared material after applying the same fold.
    if(materialId>=64000u && materialId<64384u){
@@ -77,9 +90,7 @@ export function animate(spark, mat, clock) {
      if(reverseGain<.001)return;
      rgba.a*=reverseGain;
    }
-   bool endStroke=(actor&524288u)!=0u;
-   bool splitBody=(actor&1048576u)!=0u;
-   if(endStroke && (reverseGain<.001 || detailPixels<=0. || -viewCenter.z>1200.))return;
+   if(endStroke && -viewCenter.z>1200.)return;
    bool refined=false;
    if ((movementGain>.001 || banks>.001 || art>.001) && (!isOrthographic || detailPixels>0.) && -viewCenter.z < 3400.) {
       // Preserve every splat in the selected interval, including crew.
