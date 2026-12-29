@@ -398,7 +398,7 @@ async function init() {
     const floor = flightFloor(nav, atlas, cp.x, cp.z);
     nav.target.add(
       new T.Vector3(
-        clamp(cp.x, 598, 14376) - cp.x,
+        clamp(cp.x, 682, 14244) - cp.x,
         clamp(cp.y, floor, 1400) - cp.y,
         clamp(cp.z, -1760, 2450) - cp.z,
       ),

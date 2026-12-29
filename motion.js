@@ -96,6 +96,8 @@ export function animate(spark, mat, clock) {
        abs(projectionMatrix[2].xy)+vec2(clipXY);
    if(viewCenter.z>10. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+10.*pad)))return;
    uint actor=motionId(splatIndex);
+   bool sourceFace=(actor&4194304u)!=0u;
+   actor&=~4194304u;
    uint materialId=actor&65535u;
    bool impact=materialId>=${effectStart}u && materialId<${effectStart + stride * landings.length}u;
    if(impact){
@@ -123,7 +125,7 @@ export function animate(spark, mat, clock) {
      bool surface=blockId<128;
      materialId=surface ? 65534u : (blockId<256 ? 65531u : 65532u);
      if(!infer16 && (actor&2097152u)!=0u)return;
-     if(infer16 && reverseGain>.001 && viewCenter.z<0.) {
+     if(!sourceFace && infer16 && reverseGain>.001 && viewCenter.z<0.) {
        vec3 offset=applyStrata(blockId%128,originalWP,rgba,surface);
        viewCenter+=mat3(viewMatrix)*offset;
      }
@@ -219,6 +221,8 @@ export function animate(spark, mat, clock) {
         continue;
       const offset = node.userData.motionOffset || 0;
       const limits = new Set([0, count]);
+      const front = node.userData.frontCount || 0;
+      if (front && front < count) limits.add(front);
       if (node.userData.rockStart) limits.add(node.userData.rockStart);
       if (node.userData.rockBed) {
         limits.add(node.userData.rockBed);
@@ -255,6 +259,7 @@ export function animate(spark, mat, clock) {
           }
         if (detail) id = 65536 + node.userData.actor;
         if (key.startsWith("join")) id += 262144;
+        if (lo < front) id += 4194304;
         if (node.userData.rockStart)
           id += lo >= node.userData.rockStart ? 524288 : 1048576;
         if (lo >= node.userData.rockBed)

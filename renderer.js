@@ -123,6 +123,7 @@ export function makeRenderer(canvas) {
     detailPixels: { value: 0 },
     fastTravel: { value: 0 },
     registeredInk: { value: 0 },
+    scrollBounds: { value: false },
     paperNoise: { value: noise },
     mineralGrain: { value: grain },
     voyage: u.clockS,
@@ -135,13 +136,22 @@ export function makeRenderer(canvas) {
   mat.vertexShader = mat.vertexShader
     .replace(
       "void main() {",
-      nibGLSL +
+      "uniform bool scrollBounds;\n" +
+        nibGLSL +
         "\nout vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
       `
    vec3 wp=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
+   // Clip the surveyed sheet in its own coordinates. Rear volumes and
+   // relief can legitimately project above the crest when orbiting.
+   float vv=400.+.405*wp.z-.9143156*wp.y;
+   if(scrollBounds){
+     if(wp.x<682. || wp.x>14244.)return;
+     if((isOrthographic || actor==1u || actor==65533u || wp.y<2.)
+         && (vv<0. || vv>580.))return;
+   }
    bool stone=actor==65534u || actor==65535u || actor==65531u || (actor==1u && wp.y>9.);
    float density14=detailPixels/max(.15,-viewCenter.z);
    float macroInk=stone?reverseGain*smoothstep(3.,22.,density14):0.;
@@ -183,10 +193,10 @@ export function makeRenderer(canvas) {
    float wet=(1.-smoothstep(.2,1.7,abs(wp.y)))*smoothstep(-420.,-180.,wp.z)*(actor==65534u?0.:1.);
    rgba.rgb+=art*wet*(.008*spray+.045*smoothstep(1.79,2.,spray))*vec3(1.,.89,.53);
    float veil=smoothstep(distVeil+450.,distVeil+1590.,-viewCenter.z);
-   float vv=400.+.405*wp.z-.9143156*wp.y;
    float canvasH=max(0.,(205.-vv)*.82);
    float outer=1.-smoothstep(1.7,6.,.9143156*wp.y-canvasH);
    float paper=(1.-smoothstep(-481.,-422.,wp.z))*outer*away*(actor==65534u?0.:1.);
+   paper*=inspectScale;
    if(inspectScale>.001 && (actor==1u || vapor)){
      // The silk ground at the top of the scan has no physical depth.
      // Blend its furthest edge into the parchment in close orbit views.
@@ -233,7 +243,7 @@ export function makeRenderer(canvas) {
          rgba.rgb=mix(rgba.rgb,wash,.66*edge);
       }
    }
-   float rock=away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
+   float rock=sourceFace?0.:away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
    float gap=smoothstep(.019,.09,rgba.r-rgba.g);
    rgba.rgb=mix(rgba.rgb,hidden,rock*(.016+gap*.10));
    // Low mist softens the far bank in free views, where the orthographic
@@ -262,7 +272,7 @@ export function makeRenderer(canvas) {
    }
    // Continuous tint across the contact of reverse rock surfaces. The
    // field stores only a scalar distance weight in a stack of Y slices.
-   if(banks>.001 && wp.y>2. && wp.z> -720. && wp.z<546. && (actor==65534u || actor==65535u || actor==1u)){
+   if(!sourceFace && banks>.001 && wp.y>2. && wp.z> -720. && wp.z<546. && (actor==65534u || actor==65535u || actor==1u)){
       vec3 cell=clamp((wp-vec3(576.,0.,-720.))*.125,vec3(.0),vec3(1727.,46.999,159.));
       float row=floor(cell.y);
       vec2 a=(cell.xz+.5+vec2(1728.*mod(row,2.),160.*floor(row*.5)))/vec2(3456.,3840.);
@@ -439,9 +449,17 @@ export function makeRenderer(canvas) {
       (state.isolated || (camera === cam && s.mist !== undefined)) && !state.raw
         ? (target.height * s.radius) / Math.max(s.span, 0.001)
         : 0;
-    mat.uniforms.away.value = state.isolated
-      ? 0
-      : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
+    mat.uniforms.scrollBounds.value = !state.isolated;
+    // A turn reveals different surfaces. It must never cross-fade the
+    // paint or atmosphere of the whole valley. The registered orthographic
+    // view and isolated front plates keep their original colour path.
+    const terrain =
+      !state.flat &&
+      !state.raw &&
+      !state.isolated &&
+      !s.canonical &&
+      s.mist !== undefined;
+    mat.uniforms.away.value = terrain ? 1 : 0;
     mat.uniforms.infer16.value = state.tone !== "old";
     mat.uniforms.infer17.value =
       state.tone !== "old" && state.tone !== "previous";
@@ -451,7 +469,7 @@ export function makeRenderer(canvas) {
       s.canonical ||
       (!state.isolated && s.mist === undefined)
         ? 0
-        : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.035, 0.52);
+        : 1;
     mat.uniforms.banks.value =
       state.raw || state.flat || state.isolated || s.canonical
         ? 0
@@ -461,12 +479,6 @@ export function makeRenderer(canvas) {
             T.MathUtils.smoothstep(s.radius, 65, 165),
             0.86 * T.MathUtils.smoothstep(s.target.y, 20, 68),
           );
-    const terrain =
-      !state.flat &&
-      !state.raw &&
-      !state.isolated &&
-      !s.canonical &&
-      s.mist !== undefined;
     mat.uniforms.inspectScale.value = terrain
       ? blend * (1 - T.MathUtils.smoothstep(s.span, 350, 720))
       : 0;
@@ -474,7 +486,7 @@ export function makeRenderer(canvas) {
       terrain && s.mist
         ? blend *
           (1 - mat.uniforms.altitude.value) *
-          (0.18 + 0.82 * mat.uniforms.away.value) *
+          0.64 *
           T.MathUtils.smoothstep(s.target.y, 6, 97)
         : 0;
     u.grade.value = state.raw ? 0 : 1;

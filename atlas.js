@@ -106,6 +106,11 @@ export async function read(key, x, range = null) {
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
+  if (key.startsWith("peak"))
+    mesh.userData.frontCount = Math.max(
+      0,
+      Math.min(n, peaks[key.slice(4)].front - offset),
+    );
   if (baseEnd > n) mesh.userData.rockStart = n;
   if (ridgeCount) {
     mesh.userData.rockBed = baseEnd;
