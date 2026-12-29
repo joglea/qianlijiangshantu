@@ -243,6 +243,9 @@ export function cabinet(canvas) {
   }
   return {
     show,
+    setPigment(enabled) {
+      state.infer = enabled;
+    },
     stop,
     reset,
     setView,

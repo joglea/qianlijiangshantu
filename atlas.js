@@ -150,6 +150,7 @@ export async function read(key, x, range = null) {
   if (baseEnd > n) mesh.userData.rockStart = n;
   if (accents) {
     mesh.userData.rockBed = baseEnd;
+    mesh.userData.ridgeEnd = baseEnd + ridges.length / 16;
     mesh.userData.grove = baseEnd + ridges.length / 16 + relief[key].rock;
     mesh.userData.treeCount = relief[key].trees;
   }

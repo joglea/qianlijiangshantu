@@ -112,6 +112,7 @@ export function makeRenderer(canvas) {
     guardCore: { value: 0.64 },
     sceneBlend: { value: 1 },
     reverseGain: { value: 0 },
+    infer16: { value: true },
     altitude: { value: 0 },
     banks: { value: 0 },
     depthWash: { value: 0 },
@@ -421,6 +422,7 @@ export function makeRenderer(canvas) {
     mat.uniforms.away.value = state.isolated
       ? 0
       : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
+    mat.uniforms.infer16.value = state.infer !== false;
     mat.uniforms.reverseGain.value =
       state.flat ||
       state.raw ||

@@ -60,6 +60,12 @@
             ><button data-view="low">平望</button>
             <button id="spin" aria-pressed="false">环转</button>
           </div>
+          <div class="pigment" role="group" aria-label="比较背坡设色">
+            <span>背坡设色</span>
+            <button data-tone="old" aria-pressed="false">上一版</button>
+            <button data-tone="new" aria-pressed="true">据正面推演</button>
+            <span id="toneHint">切换设色，保留当前视角</span>
+          </div>
           <div class="study" aria-label="局部细看">
             <span>笔墨近观</span>
             <button data-view="crest">脊线</button
@@ -82,7 +88,7 @@
             ><img id="crop" alt="原画对应位置"
           /></a>
           <div class="row">
-            <h2>山势对照</h2>
+            <h2>早期山势对照</h2>
             <div class="switch">
               <button data-pair="side" aria-pressed="true">侧面</button
               ><button data-pair="back" aria-pressed="false">背坡</button>
@@ -103,7 +109,7 @@
             </figure>
           </div>
           <p class="note">
-            两版同向取景，点击小图放大。背坡、墨线和坡脚灌丛按原卷推演，新增草木不计入原画树木清单。
+            上方小图保留早期山形记录。新版背坡根据这座山的正面色层和山脊推演，新增草木不计入原画树木清单。
           </p>
         </aside>
       </div>

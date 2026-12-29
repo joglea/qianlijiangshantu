@@ -1,6 +1,39 @@
 * {
   box-sizing: border-box;
 }
+.pigment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: var(--rust);
+  letter-spacing: 0.08em;
+}
+.pigment button {
+  min-height: 35px;
+  padding: 0 13px;
+}
+#toneHint {
+  margin-left: auto;
+  color: #596357;
+  letter-spacing: normal;
+  font-size: 13px;
+}
+@media (max-width: 670px) {
+  #toneHint {
+    display: none;
+  }
+  .pigment {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .pigment button {
+    padding: 0 6px;
+    flex: 1;
+    white-space: nowrap;
+  }
+}
 .study {
   display: flex;
   align-items: center;

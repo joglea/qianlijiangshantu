@@ -17,6 +17,17 @@ let viewer,
     )?.dataset.view || "oblique",
   pair = "side",
   turning = false;
+const tones = [...document.querySelectorAll("[data-tone]")];
+let infer = true;
+for (const b of tones)
+  b.onclick = () => {
+    infer = b.dataset.tone === "new";
+    for (const button of tones)
+      button.setAttribute("aria-pressed", button === b);
+    viewer?.setPigment(infer);
+    // Keep the current zoom and orbit; a preset would reset both.
+    spin(false);
+  };
 function spin(v) {
   turning = v;
   viewer?.spin(v);
@@ -25,6 +36,10 @@ function spin(v) {
   if (v) mark("");
 }
 function mark(name) {
+  $("toneHint").textContent =
+    name === "front"
+      ? "登记正面保持不变，转至侧背坡可对照"
+      : "切换设色，保留当前视角";
   for (const b of angles)
     b.setAttribute("aria-pressed", b.dataset.view === name);
 }
@@ -104,6 +119,7 @@ async function display() {
   delete canvas.dataset.loaded;
   try {
     viewer ??= cabinet(canvas);
+    viewer.setPigment(infer);
     await viewer.show(item);
     if (token !== current) return;
     preset(face);

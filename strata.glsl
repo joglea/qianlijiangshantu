@@ -2,6 +2,7 @@
 // happen at ellipsoid centres in world space, independent of the view ray.
 uniform highp sampler2D sections16;
 uniform highp sampler2DArray pigments16;
+uniform bool infer16;
 vec3 applyStrata(int layer, vec3 p, inout vec4 rgba, bool surface) {
   vec4 bounds=texelFetch(sections16,ivec2(0,layer),0);
   float u=clamp((p.x-bounds.x)*bounds.y,0.,1.);
