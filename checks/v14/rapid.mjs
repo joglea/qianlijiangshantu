@@ -1,0 +1,167 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { build } from "esbuild";
+const [v = "after", base = "http://127.0.0.1:4190/"] = process.argv.slice(2);
+const root = "checks/v14/";
+const b = await build({
+  entryPoints: ["atlas.js"],
+  format: "esm",
+  platform: "browser",
+  bundle: true,
+  write: false,
+});
+const { Atlas } = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(b.outputFiles[0].contents).toString("base64")
+);
+const browser = await chromium.launch({
+  channel: "chromium",
+  args: [
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+    "--disable-renderer-backgrounding",
+  ],
+});
+const out = { errors: [], tests: [] };
+try {
+  for (const [target, yaw, key, sign] of [
+    [[5150, 157, -202, 87, 0, 17], 0, "d", 1],
+    [[10150, 126, 184, 64, 180, 19], 180, "d", -1],
+  ]) {
+    const p = await browser.newPage({
+      viewport: { width: 800, height: 520 },
+      reducedMotion: "reduce",
+    });
+    let lag = false;
+    p.on("pageerror", (e) => out.errors.push(e.message.slice(0, 200)));
+    p.on("response", (r) => {
+      if (!r.ok() && r.status() !== 304) out.errors.push(r.url());
+    });
+    await p.route(/\/(atlas|relief)\//, async (r) => {
+      if (lag) await new Promise((z) => setTimeout(z, 200));
+      await r.continue().catch(() => {});
+    });
+    await p.goto(base + "?review&focus=peak");
+    const ready = () =>
+      p.waitForFunction(
+        () =>
+          window.review &&
+          !window.review().missing &&
+          !window.review().finePending,
+        null,
+        { timeout: 55000 },
+      );
+    await ready();
+    await p.evaluate((t) => window.aim(t), target);
+    await p.keyboard.press("f");
+    await p.keyboard.press("h");
+    await ready();
+    await p.waitForTimeout(1200);
+    const initial = await p.evaluate(() => window.review());
+    lag = true;
+    const rows = await p.evaluate(
+      async ([sign, key]) => {
+        const x0 = window.review().eye[0],
+          rows = [],
+          start = performance.now();
+        const send = (type, key) =>
+          window.dispatchEvent(
+            new KeyboardEvent(type, { key, bubbles: true, shiftKey: true }),
+          );
+        send("keydown", "Shift");
+        send("keydown", key);
+        while (performance.now() - start < 25000) {
+          await new Promise(requestAnimationFrame);
+          const s = window.review();
+          rows.push({
+            eye: s.eye,
+            frames: s.frames,
+            target: s.target,
+            span: s.span,
+            radius: s.radius,
+            yaw: s.yaw,
+            keys: s.assets,
+            request: s.requested,
+            display: s.display,
+            missing: s.missing,
+            prefetch: s.predicted,
+            actual: s.rendered,
+            t: performance.now() - start,
+          });
+          if (sign * (s.eye[0] - x0) > 1120) break;
+        }
+        send("keyup", key);
+        send("keyup", "Shift");
+        return rows;
+      },
+      [sign, key],
+    );
+    lag = false;
+    await ready();
+    await p.waitForTimeout(480);
+    const s = await p.evaluate(() => window.review());
+    assert(Math.abs(s.eye[0] - initial.eye[0]) > 1100);
+    const atlas = new Atlas();
+    globalThis.innerWidth = 800;
+    atlas.keys = new Set(initial.assets);
+    let stalls = 0,
+      gaps = 0,
+      displayGaps = 0,
+      loads = 0;
+    const missing = new Set(),
+      wanted = new Set();
+    let old = 0;
+    for (const row of rows) {
+      const [x, y, z] = row.target;
+      const pose = {
+        target: { x, y, z },
+        span: row.span,
+        yaw: row.yaw,
+        tilt: Math.asin((row.eye[1] - y) / row.radius),
+        radius: row.radius,
+        flight: true,
+        mist: true,
+        fineShore: true,
+        showEstimates: true,
+      };
+      const req = row.request || [
+        ...atlas.plan(pose, 800 / 520, true, false).keys(),
+      ];
+      const peaks = req.filter((k) => /^peak/.test(k));
+      for (const k of peaks) wanted.add(k);
+      row.absent = peaks.filter((k) => !row.actual.includes(k));
+      if (row.absent.length) {
+        gaps++;
+        loads += row.t - old;
+        row.absent.forEach((k) => missing.add(k));
+      }
+      if (row.display && peaks.some((k) => !row.display.includes(k)))
+        displayGaps++;
+      if (row.t - old > 160) stalls++;
+      old = row.t;
+      atlas.keys = new Set(row.keys);
+    }
+    const stats = {
+      start: target[0],
+      frames: rows.length,
+      travel: Math.abs(rows.at(-1).eye[0] - initial.eye[0]),
+      ms: Math.round(old),
+      gaps,
+      displayGaps,
+      lateMs: Math.round(loads),
+      missing: [...missing],
+      wanted: [...wanted],
+      stalls,
+      settled: s.missing === 0,
+    };
+    console.log(stats);
+    out.tests.push({ stats, rows });
+    await p.close();
+  }
+  assert(!out.errors.length);
+  out.passed = true;
+} finally {
+  fs.writeFileSync(root + v + "-rapid.json", JSON.stringify(out));
+  await browser.close();
+}
