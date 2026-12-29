@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-const root = "checks/v20/";
+const root = process.env.QIANLI_CHECK_DIR || "checks/v20/";
 const browser = await chromium.launch({
   channel: "chromium",
   args: [

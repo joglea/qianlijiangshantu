@@ -92,9 +92,9 @@ async function init() {
       // This mask releases as the eye leaves the selected waterfall.
       if (pose.objectId.startsWith("V-")) {
         const clearance = {
-          "V-0302": 0.79,
-          "V-0304": 0.9,
-          "V-0402": 0.85,
+          "V-0302": 0.96,
+          "V-0304": 0.95,
+          "V-0402": 0.93,
           "V-0403": 0.87,
           "V-0404": 0.92,
           "V-0501": 1,

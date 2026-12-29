@@ -4,6 +4,7 @@ import falls from "./falls.json";
 import movement from "./movement.glsl?raw";
 import { landings, streams, effectStart, stride } from "./cascade";
 import cascades from "./cascade.glsl?raw";
+import { streamTable } from "./watercourse";
 import strata from "./strata.glsl?raw";
 import { profileIndex, profileTextures } from "./strata";
 // Spark reorders the draw indices. Use the original accumulator address of
@@ -51,13 +52,32 @@ export function animate(spark, mat, clock) {
   Object.assign(mat.uniforms, {
     ...profileTextures,
     fallRoute: { value: limits },
+    fallChannels: {
+      value: texture(
+        streamTable(streams),
+        4,
+        streams.length * 3,
+        T.RGBAFormat,
+        T.FloatType,
+      ),
+    },
+    mouthCuts: {
+      value: streams.map(
+        ({ channels: c }) =>
+          new T.Vector2(
+            0.5 * (c[0].center + c[1].center),
+            c[2]?.center ? 0.5 * (c[1].center + c[2].center) : 20000,
+          ),
+      ),
+    },
     fallBeats: { value: streams.map((s) => s.cycles) },
     poolOrigin: {
       value: landings.map((p) => new T.Vector4(p.x, p.y, p.z, p.width)),
     },
     poolPhysics: {
       value: landings.map((p) => {
-        const { stops, cycles } = streams[p.stream];
+        const { channels, cycles } = streams[p.stream];
+        const stops = channels[p.lane].heights;
         let age = 0;
         for (let i = 0; i <= p.level; i++) {
           const d = stops[i] - stops[i + 1];
@@ -89,12 +109,12 @@ export function animate(spark, mat, clock) {
       `
    // Bound all centre displacements before asking the animation map for
    // an actor. The largest spray arcs have <4.7 units of rise and <6.5
-   // of horizontal travel. Ten units also cover wind, boats and relief.
+   // of horizontal travel. Reserve extra reach for bent watercourses.
    // Use the same centre clip as Spark, with slack on all four clip axes.
    vec4 pre=projectionMatrix*vec4(viewCenter,1.);
    vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
        abs(projectionMatrix[2].xy)+vec2(clipXY);
-   if(viewCenter.z>10. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+10.*pad)))return;
+   if(viewCenter.z>13. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+13.*pad)))return;
    uint actor=motionId(splatIndex);
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;

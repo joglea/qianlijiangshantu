@@ -1,6 +1,8 @@
 // Local stream and impact motions. Heights are in scene units. All phase
 // rates are integer turns per 30 seconds, even on a multi-step fall.
 uniform vec4 fallRoute[11]; // lip, foot, first ledge, second ledge
+uniform highp sampler2D fallChannels;
+uniform vec2 mouthCuts[11];
 uniform float fallBeats[11];
 uniform vec4 poolOrigin[POOL_COUNT]; // xyz, pool half-width
 uniform vec4 poolPhysics[POOL_COUNT]; // height, hit age, pulse, terminal
@@ -14,13 +16,23 @@ vec3 fallDrift(vec3 p,uint slot,float clock,inout vec4 rgba,inout vec3 scale){
  int k=int(slot);
  vec4 f=fallRoute[k];
  float y=clamp(p.y,f.y,f.x);
- float a=min(f.x-y,f.x-f.z);
- float b=clamp(f.z-y,0.,f.z-f.w);
- float c=max(0.,f.w-y);
- float age=travelTime(a)+travelTime(b)+travelTime(c);
- float drop=y>f.z?a:(y>f.w?b:c);
+ vec2 edges=mouthCuts[k];
+ int row=k*3+(p.x<edges.x?0:(p.x<edges.y?1:2));
+ vec4 info=texelFetch(fallChannels,ivec2(0,row),0);
+ vec4 dx=texelFetch(fallChannels,ivec2(1,row),0);
+ vec4 dy=texelFetch(fallChannels,ivec2(2,row),0);
+ vec4 dz=texelFetch(fallChannels,ivec2(3,row),0);
+ int j=y>=f.z?0:(y>=f.w?1:2);
+ vec4 steps=f.xzwy;
+ float v=clamp((steps[j]-y)/max(.001,steps[j]-steps[j+1]),0.,1.);
+ vec4 h=steps+dy;
+ float drop=v*(h[j]-h[j+1]);
+ float age=travelTime(drop);
+ if(j>0)age+=travelTime(h.x-h.y);
+ if(j>1)age+=travelTime(h.y-h.z);
  float speed=sqrt(9.+50.*drop);
- float lane=sin(p.x*1.72+float(slot))+.41*sin(.83*p.x+1.42*p.z);
+ float strand=p.x-info.x;
+ float lane=sin(strand*1.72+float(row))+.41*sin(.83*strand+.44*p.z);
  float phase=turn*(fallBeats[k]*(age-clock)/30.)+1.28*lane+.6*sin(p.x*.76);
  float flow=cos(phase)+.46*cos(phase*2.+lane)+.19*cos(phase*3.-.67*lane);
  float thread=sin(lane*3.7+p.x*1.9);
@@ -32,26 +44,32 @@ vec3 fallDrift(vec3 p,uint slot,float clock,inout vec4 rgba,inout vec3 scale){
  float lip=smoothstep(0.,.58,f.x-p.y);
  float veil=smoothstep(.08,.9,u);
  float gate=crest*(1.-bed);
- float lengthOfStep=y>f.z?f.x-f.z:(y>f.w?f.z-f.w:f.w-f.y);
- float v=drop/max(1.,lengthOfStep);
  float bend=4.*v*(1.-v);
- float flank=sin(float(slot)*4.31+.23*p.x);
+ // Carry lateral momentum over the lip, then turn down toward the next
+ // pool. Position, displacement and stream width agree at both joins.
+ float arc=mix(v,travelTime(drop)/travelTime(h[j]-h[j+1]),.72);
+ float spread=info.y*(1.-.145*bend+.13*bed);
+ vec3 route=vec3(mix(dx[j],dx[j+1],arc)+info.z*bend+strand*(spread-1.),
+                 mix(dy[j],dy[j+1],v),mix(dz[j],dz[j+1],arc));
  // Keep an unbroken ribbon underneath the moving crests. Loose fibres
  // wander together, with displacement going to zero at the rock lip.
  float curl=sin(3.6*u+.083*p.x+lane*.21)+.42*sin(11.*u+.19*p.x);
  float sway=sin(turn*(clock/30.)*7.+4.8*u+.17*p.x);
  float wet=.5+.5*cos(phase);
- rgba.rgb=mix(rgba.rgb,vec3(.61,.59,.44),.29);
- rgba.rgb+=vec3(.13,.15,.16)*(streak-.36)*(.47+.53*crest);
- rgba.rgb+=vec3(.058,.062,.058)*glint-.029*(1.-wet);
- rgba.rgb=mix(rgba.rgb,vec3(.84,.81,.65),bed*(.41+.35*wet));
- float coverage=.68+.19*thread+.074*lane+.228*streak;
- rgba.a=min(.995,rgba.a*mix(.62+.38*lip,1.,bed)*clamp(coverage,.58,1.13));
- scale.yz*=1.+.16*streak+.14*veil;
+ float fibre=smoothstep(-.34,.83,sin(strand*4.49+lane+.42*curl)+.57*thread);
+ vec3 silk=mix(vec3(.316,.334,.244),vec3(.745,.677,.469),fibre);
+ rgba.rgb=mix(rgba.rgb,silk,.74);
+ rgba.rgb+=vec3(.094,.097,.081)*(streak-.36)*(.47+.53*crest);
+ rgba.rgb+=vec3(.059,.063,.058)*glint-.029*(1.-wet);
+ rgba.rgb=mix(rgba.rgb,vec3(.713,.704,.541),bed*(.35+.28*wet));
+ float coverage=.28+.43*fibre+.112*thread+.142*streak;
+ rgba.a*=mix(.69+.31*lip,.58,bed)*clamp(coverage,.32,1.);
+ scale.x*=mix(.76,1.,info.y);
+ scale.yz*=1.+.12*streak+.091*veil;
  float flight=.0064*speed*sin(phase);
- vec3 offset=vec3(.35*curl+.091*sway+.051*sin(phase+lane)+.76*flank*bend,
-                  flight,.20*curl+.054*flow+.89*bend);
- return gate*offset+bed*vec3(.074*cos(phase+lane),.106*wet,.11*sin(phase));
+ vec3 offset=vec3(.189*curl+.052*sway+.031*sin(phase+lane),
+                  flight,.14*curl+.045*flow+1.28);
+ return route+gate*bend*offset+bed*vec3(.074*cos(phase+lane),.106*wet,.11*sin(phase));
 }
 
 // Spark aligns each mesh to 2048 records. The low bits are invariant
@@ -103,9 +121,10 @@ vec3 impactDrift(vec3 p,uint code,uint address,float clock,inout vec4 rgba,inout
    float phase=fract(t*round(physics.z*.32)+(kind==4u?.5:0.)+fract(float(i)*.381));
    float radius=(.38+(1.-(1.-phase)*(1.-phase))*(.42+.94*physics.w));
    float envelope=smoothstep(.0,.14,phase)*(1.-smoothstep(.38,1.,phase));
-   rgba.a*=envelope*(.87+.13*cos(phase*turn+seed*3.));
+   float drift=sin(2.44*float(i));
+   rgba.a*=envelope*(.74+.23*cos(phase*turn+seed*3.));
    scale.x*=radius;
-   return vec3(d.x*(radius-1.),.013*sin(turn*phase),d.z*(radius-1.)+.32*width*phase);
+   return vec3(d.x*(radius-1.)+.24*width*phase*drift,.013*sin(turn*phase),d.z*(radius-1.)+.51*width*phase);
  }
  float churn=turn*(physics.z*t+seed);
  rgba.a*=.84+.15*cos(churn);

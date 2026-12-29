@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import sharp from "sharp";
-const root = "checks/v20/",
+const root = process.env.QIANLI_CHECK_DIR || "checks/v20/",
   dir = root + "samples/";
 const profiles = JSON.parse(fs.readFileSync("cascade20.json"));
 const items = JSON.parse(fs.readFileSync("public/register/items.json")).items;
