@@ -21,6 +21,10 @@ checks/*
 !checks/v15/
 checks/v15/*
 !checks/v15/*.mjs
+!checks/v16/
+checks/v16/*
+!checks/v16/*.mjs
+!checks/v16/*.py
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

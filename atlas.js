@@ -3,6 +3,7 @@ import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
 import { ends } from "./rock-grain";
+import { prepareStrata } from "./strata";
 import villages from "./catalog.json";
 import peaks from "./peaks.json";
 import relief from "./reverse14.json";
@@ -92,10 +93,11 @@ export async function read(key, x, range = null) {
         ])),
       )
     : decompress((face?.key ?? key) + ".gsp");
-  let [data, accents, fit] = await Promise.all([
+  let [data, accents, fit, strata] = await Promise.all([
     usual,
     back ? decompress("../relief/" + key + ".gsz") : null,
     !range && terraces[key] ? decompress("fit-" + key + ".gsz") : null,
+    back || key.startsWith("ridge") ? prepareStrata(decompress) : null,
   ]);
   if (accents && data.byteLength !== peaks[key.slice(4)].count * 16)
     throw Error("Base relief size " + key);
@@ -117,16 +119,17 @@ export async function read(key, x, range = null) {
       ? ends(bytes, n)
       : { bytes, total: n };
   const baseEnd = packed.total;
+  const ridges = strata?.get(key);
   if (accents) {
     if (accents.byteLength !== relief[key].count * 16)
       throw Error("Relief size " + key);
-    const extended = new Uint8Array(
-      Math.ceil((baseEnd + relief[key].count) / 2048) * 32768,
-    );
+    const total = baseEnd + relief[key].count + ridges.length / 16;
+    const extended = new Uint8Array(Math.ceil(total / 2048) * 32768);
     extended.set(packed.bytes.subarray(0, baseEnd * 16));
-    extended.set(accents, baseEnd * 16);
+    extended.set(ridges, baseEnd * 16);
+    extended.set(accents, baseEnd * 16 + ridges.length);
     packed.bytes = extended;
-    packed.total = baseEnd + relief[key].count;
+    packed.total = total;
   }
   const src = new PackedSplats({
     packedArray: new Uint32Array(packed.bytes.buffer),
@@ -147,7 +150,7 @@ export async function read(key, x, range = null) {
   if (baseEnd > n) mesh.userData.rockStart = n;
   if (accents) {
     mesh.userData.rockBed = baseEnd;
-    mesh.userData.grove = baseEnd + relief[key].rock;
+    mesh.userData.grove = baseEnd + ridges.length / 16 + relief[key].rock;
     mesh.userData.treeCount = relief[key].trees;
   }
   if (hasDetail(key)) mesh.userData.strokes = bytes;
@@ -597,7 +600,8 @@ export class Atlas {
       }
       // Reserve speculative slots for mountains even while shoreline
       // tiles and small-object requests occupy the normal queue.
-      const limit = innerWidth < 700 ? 5 : moving && k.startsWith("peak") ? 16 : 10;
+      const limit =
+        innerWidth < 700 ? 5 : moving && k.startsWith("peak") ? 16 : 10;
       if (this.queue.has(k) || this.queue.size >= limit || started >= 5)
         continue;
       started++;
@@ -680,8 +684,11 @@ export class Atlas {
     for (const [key, row] of this.live) {
       const m = row.mesh;
       if (active.has(key)) {
-        if (flying && key.startsWith("peak") &&
-            (plan.has(key) || this.onDeck?.includes(key)))
+        if (
+          flying &&
+          key.startsWith("peak") &&
+          (plan.has(key) || this.onDeck?.includes(key))
+        )
           row.keepUntil = now + 360;
         if (!m.parent) this.scene.add(m);
         row.used = now;

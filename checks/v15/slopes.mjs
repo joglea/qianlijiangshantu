@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 import assert from "node:assert/strict";
 const [ver = "after", base = "http://127.0.0.1:4190/"] = process.argv.slice(2);
-const root = "checks/v15/" + ver + "/";
+const root = (process.env.QIANLI_CHECK_DIR || "checks/v15/") + ver + "/";
 fs.mkdirSync(root, { recursive: true });
 const models = JSON.parse(
   fs.readFileSync("public/register/items.json"),
@@ -91,7 +91,8 @@ try {
       await img.jpeg({ quality: 96 }).toFile(root + dest + ".jpg");
       let value = { ink };
       const prev =
-        (angle === "macro" ? "checks/v15/before/" : "checks/v14/after/") +
+        (process.env.QIANLI_BASELINE ||
+          (angle === "macro" ? "checks/v15/before/" : "checks/v14/after/")) +
         dest +
         ".jpg";
       if (ver !== "before" && fs.existsSync(prev)) {

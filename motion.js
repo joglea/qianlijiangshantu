@@ -2,6 +2,8 @@ import * as T from "three";
 import marks from "./motion.json";
 import falls from "./falls.json";
 import movement from "./movement.glsl?raw";
+import strata from "./strata.glsl?raw";
+import { profileIndex, profileTextures } from "./strata";
 // Spark reorders the draw indices. Use the original accumulator address of
 // each splat before projection. Each 64-splat block stores a short run table.
 function texture(data, w, h, format, type) {
@@ -41,6 +43,7 @@ export function animate(spark, mat, clock) {
     );
   }
   Object.assign(mat.uniforms, {
+    ...profileTextures,
     fallBounds: { value: limits },
     motionMap: { value: index },
     actorTable: { value: attributes },
@@ -50,13 +53,25 @@ export function animate(spark, mat, clock) {
   if (!mat.vertexShader.includes(stamp))
     throw Error("Unexpected Spark centre projection");
   mat.vertexShader = mat.vertexShader
-    .replace("void main() {", movement + "\nvoid main() {")
+    .replace("void main() {", movement + "\n" + strata + "\nvoid main() {")
     .replace(
       stamp,
       `
    vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
    uint actor=motionId(splatIndex);
    uint materialId=actor&65535u;
+   // The three ID blocks distinguish the original surface, rock accents
+   // and trees. Restore the shared material after applying the same fold.
+   if(materialId>=64000u && materialId<64384u){
+     int blockId=int(materialId)-64000;
+     bool surface=blockId<128;
+     materialId=surface ? 65534u : (blockId<256 ? 65531u : 65532u);
+     if(reverseGain>.001 && viewCenter.z<0.) {
+       vec3 offset=applyStrata(blockId%128,originalWP,rgba,surface);
+       viewCenter+=mat3(viewMatrix)*offset;
+     }
+     actor=(actor&0xffff0000u)|materialId;
+   }
    if(materialId==65531u || materialId==65532u){
      if(reverseGain<.001)return;
      rgba.a*=reverseGain;
@@ -124,6 +139,9 @@ export function animate(spark, mat, clock) {
       const slope = /^(rock|distant)\d+$/.test(key);
       const vapor = /^mist\d+$/.test(key);
       const mountain = /^(peak|ridge|join)\d+$/.test(key);
+      const layer = /^(peak|ridge)\d+$/.test(key)
+        ? profileIndex.get(key.slice(-4))
+        : undefined;
       const detail = node.userData.fine;
       const target = mat.userData.subject;
       const selected = target && key === target.objectKey;
@@ -160,7 +178,9 @@ export function animate(spark, mat, clock) {
           : slope
             ? 65535
             : mountain
-              ? 65534
+              ? layer === undefined
+                ? 65534
+                : 64000 + layer
               : vapor
                 ? 65533
                 : 0;
@@ -171,7 +191,7 @@ export function animate(spark, mat, clock) {
         if (node.userData.rockStart)
           id += lo >= node.userData.rockStart ? 524288 : 1048576;
         if (lo >= node.userData.rockBed)
-          id = lo >= node.userData.grove ? 65532 : 65531;
+          id = 64000 + layer + (lo >= node.userData.grove ? 256 : 128);
         if (
           (selected &&
             lo + offset >= target.itemStart &&
