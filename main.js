@@ -3,6 +3,7 @@ import { makeRenderer } from "./renderer";
 import { pitch, bank, rad, chapters, shot } from "./timeline";
 import { Closeup } from "./closeup";
 import { Atlas } from "./atlas";
+import { packingStats } from "./splat-pool";
 import { orbitPose, flightFloor } from "./lens";
 import sightlines from "./sightlines.json";
 import { stops, views } from "./stops";
@@ -1144,6 +1145,7 @@ async function init() {
       failed: [...fine.failed],
       missing: atlas.missing,
       live: atlas.live.size,
+      packing: { ...packingStats },
       queued: atlas.queue.size,
       draw: r.info.render.calls,
       visible: spark.visible,

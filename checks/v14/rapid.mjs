@@ -23,14 +23,19 @@ const browser = await chromium.launch({
     "--disable-renderer-backgrounding",
   ],
 });
-const out = { errors: [], tests: [] };
+const stress = process.argv.includes("--stress");
+const delay = stress ? 350 : 200;
+const out = { errors: [], tests: [], delay };
+fs.mkdirSync(root, { recursive: true });
 try {
   for (const [target, yaw, key, sign] of [
     [[5150, 157, -202, 87, 0, 17], 0, "d", 1],
     [[10150, 126, 184, 64, 180, 19], 180, "d", -1],
   ]) {
     const p = await browser.newPage({
-      viewport: { width: 800, height: 520 },
+      viewport: stress
+        ? { width: 1200, height: 780 }
+        : { width: 800, height: 520 },
       reducedMotion: "reduce",
     });
     let lag = false;
@@ -39,7 +44,7 @@ try {
       if (!r.ok() && r.status() !== 304) out.errors.push(r.url());
     });
     await p.route(/\/(atlas|relief)\//, async (r) => {
-      if (lag) await new Promise((z) => setTimeout(z, 200));
+      if (lag) await new Promise((z) => setTimeout(z, delay));
       await r.continue().catch(() => {});
     });
     await p.goto(base + "?review&focus=peak");
@@ -77,6 +82,8 @@ try {
           rows.push({
             eye: s.eye,
             frames: s.frames,
+            splats: s.count,
+            queue: s.queued,
             target: s.target,
             span: s.span,
             radius: s.radius,
@@ -142,7 +149,14 @@ try {
       old = row.t;
       atlas.keys = new Set(row.keys);
     }
+    const times = rows
+      .map((row, i) => row.t - (rows[i - 1]?.t || 0))
+      .sort((a, b) => a - b);
     const stats = {
+      p95: Math.round(times[Math.floor(times.length * 0.95)]),
+      worst: Math.round(times.at(-1)),
+      peakSplats: Math.max(...rows.map((r) => r.splats)),
+      packing: s.packing,
       start: target[0],
       frames: rows.length,
       travel: Math.abs(rows.at(-1).eye[0] - initial.eye[0]),
@@ -155,7 +169,7 @@ try {
       stalls,
       settled: s.missing === 0,
     };
-    console.log(stats);
+    console.log({ ...stats, wanted: stats.wanted.length });
     out.tests.push({ stats, rows });
     await p.close();
   }

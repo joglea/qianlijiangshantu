@@ -24,7 +24,7 @@ float inkNib(vec3 size, float opacity) {
   ${tiers.map(({ gap, cut }) => `if(ratio>${Math.exp((gap - 0.5) * step)}) return ${Math.exp(-cut * step)};`).join("\n  ")}
   return 1.;
 }`;
-export function ends(data, n) {
+export function ends(data, n, tail = 0) {
   const selected = tiers.map(() => []);
   let total = n;
   for (let i = 0; i < n; i++) {
@@ -36,8 +36,8 @@ export function ends(data, n) {
     selected[t].push(i);
     total += 2 * tiers[t].pairs;
   }
-  if (total === n) return { bytes: data, total };
-  const bytes = new Uint8Array(Math.ceil(total / 2048) * 32768);
+  if (total === n && !tail) return { bytes: data, total };
+  const bytes = new Uint8Array(Math.ceil((total + tail) / 2048) * 32768);
   bytes.set(data.subarray(0, n * 16));
   const bits = new Uint16Array(bytes.buffer);
   let k = n;

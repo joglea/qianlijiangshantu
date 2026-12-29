@@ -2,7 +2,7 @@ import { PackedSplats, SplatMesh } from "@sparkjsdev/spark";
 import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
-import { ends } from "./rock-grain";
+import { prepareRecords } from "./splat-pool";
 import { prepareStrata } from "./strata";
 import villages from "./catalog.json";
 import peaks from "./peaks.json";
@@ -43,94 +43,50 @@ async function decompress(key) {
   else data = gunzipSync(new Uint8Array(await res.arrayBuffer()));
   return data;
 }
-// Replacing splats keeps the precise and broad representations mutually exclusive.
-// Parent IDs in the differential tile are strictly increasing.
-function replaceBank(base, patch, terrace = false) {
-  const [magic, n, drop, add] = new Uint32Array(
-    patch.buffer,
-    patch.byteOffset,
-    4,
-  );
-  if (
-    magic !== 0x31474b42 ||
-    base.byteLength !== n * 16 ||
-    patch.byteLength !== 16 + drop * 4 + add * 16 ||
-    drop > n ||
-    add > (terrace ? 7 : 3) * drop ||
-    add < (terrace ? 1 : 2) * drop
-  )
-    throw Error("Invalid shoreline range");
-  const ids = new Uint32Array(patch.buffer, patch.byteOffset + 16, drop);
-  const len = n - drop + add,
-    result = new Uint8Array(len * 16);
-  for (let i = 0; i < drop; i++)
-    if (ids[i] >= n || (i && ids[i] <= ids[i - 1]))
-      throw Error("Invalid shoreline index");
-  for (let plane = 0; plane < 16; plane++) {
-    let out = len * plane;
-    for (let i = 0, j = 0; i < n; i++) {
-      if (j < drop && i === ids[j]) {
-        j++;
-        continue;
-      }
-      result[out++] = base[i + plane * n];
-    }
-    const start = 16 + drop * 4 + add * plane;
-    result.set(patch.subarray(start, start + add), out);
-  }
-  return result;
-}
-export async function read(key, x, range = null) {
+export async function loadRecords(key, range = null) {
   const face = key.startsWith("face") ? peaks[key.slice(4)] : null;
   if (face) range = { offset: 0, count: face.front };
-  const shore = key.startsWith("shore");
+  const shoreKey = key.startsWith("shore");
   const back = relief[key] && (!range || range.crest);
-  const usual = shore
-    ? replaceBank(
-        ...(await Promise.all([
-          decompress("near" + key.slice(5) + ".gsp"),
-          decompress(key + ".gsz"),
-        ])),
-      )
-    : decompress((face?.key ?? key) + ".gsp");
-  let [data, accents, fit, strata] = await Promise.all([
-    usual,
+  const [data, shore, ledge, accents, fit, strata] = await Promise.all([
+    decompress(
+      (shoreKey ? "near" + key.slice(5) : (face?.key ?? key)) + ".gsp",
+    ),
+    shoreKey ? decompress(key + ".gsz") : null,
+    key === "shore34" ? decompress("ledge34.gsz") : null,
     back ? decompress("../relief/" + key + ".gsz") : null,
     !range && terraces[key] ? decompress("fit-" + key + ".gsz") : null,
     back || key.startsWith("ridge") ? prepareStrata(decompress) : null,
   ]);
-  if (accents && data.byteLength !== peaks[key.slice(4)].count * 16)
-    throw Error("Base relief size " + key);
-  if (key === "shore34")
-    data = replaceBank(data, await decompress("ledge34.gsz"));
-  if (fit) data = replaceBank(data, fit, true);
-  const stride = data.byteLength / 16,
-    offset = range?.offset ?? 0,
-    n = range?.count ?? stride,
-    cap = Math.ceil(n / 2048) * 2048;
-  if (!Number.isInteger(stride) || !n || offset < 0 || n + offset > stride)
-    throw Error("Incomplete " + key);
-  const bytes = new Uint8Array(cap * 16);
-  for (let k = 0; k < 16; k++)
-    for (let i = 0; i < n; i++)
-      bytes[i * 16 + k] = data[k * stride + offset + i];
-  const packed =
-    (!range || range.crest) && /^(peak|rock)\d+$/.test(key)
-      ? ends(bytes, n)
-      : { bytes, total: n };
-  const baseEnd = packed.total;
-  const ridges = strata?.get(key);
-  if (accents) {
-    if (accents.byteLength !== relief[key].count * 16)
-      throw Error("Relief size " + key);
-    const total = baseEnd + relief[key].count + ridges.length / 16;
-    const extended = new Uint8Array(Math.ceil(total / 2048) * 32768);
-    extended.set(packed.bytes.subarray(0, baseEnd * 16));
-    extended.set(ridges, baseEnd * 16);
-    extended.set(accents, baseEnd * 16 + ridges.length);
-    packed.bytes = extended;
-    packed.total = total;
-  }
+  if (
+    accents &&
+    (data.byteLength !== peaks[key.slice(4)].count * 16 ||
+      accents.byteLength !== relief[key].count * 16)
+  )
+    throw Error("Relief size " + key);
+  // The shared pigment atlas must stay on the main thread. Only copy
+  // the tiny, per-peak range into a transferable, independent buffer.
+  const ridges = back ? strata.get(key).slice() : null;
+  return {
+    key,
+    range: range
+      ? { offset: range.offset, count: range.count, crest: !!range.crest }
+      : null,
+    data,
+    shore,
+    ledge,
+    fit,
+    accents,
+    ridges,
+  };
+}
+export async function read(key, x, range = null) {
+  const load = () => loadRecords(key, range);
+  const records = await load();
+  const ridgeCount = (records.ridges?.length || 0) / 16;
+  const offset = records.range?.offset ?? 0;
+  const packed = await prepareRecords(records, load);
+  const { n, baseEnd, bytes } = packed;
   const src = new PackedSplats({
     packedArray: new Uint32Array(packed.bytes.buffer),
     numSplats: packed.total,
@@ -148,10 +104,10 @@ export async function read(key, x, range = null) {
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
   if (baseEnd > n) mesh.userData.rockStart = n;
-  if (accents) {
+  if (ridgeCount) {
     mesh.userData.rockBed = baseEnd;
-    mesh.userData.ridgeEnd = baseEnd + ridges.length / 16;
-    mesh.userData.grove = baseEnd + ridges.length / 16 + relief[key].rock;
+    mesh.userData.ridgeEnd = baseEnd + ridgeCount;
+    mesh.userData.grove = baseEnd + ridgeCount + relief[key].rock;
     mesh.userData.treeCount = relief[key].trees;
   }
   if (hasDetail(key)) mesh.userData.strokes = bytes;
