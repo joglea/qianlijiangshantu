@@ -459,7 +459,9 @@ export function makeRenderer(canvas) {
       !state.isolated &&
       !s.canonical &&
       s.mist !== undefined;
-    mat.uniforms.away.value = terrain ? 1 : 0;
+    mat.uniforms.away.value = terrain
+      ? 1 - T.MathUtils.smoothstep(s.radius, 1500, 3200)
+      : 0;
     mat.uniforms.infer16.value = state.tone !== "old";
     mat.uniforms.infer17.value =
       state.tone !== "old" && state.tone !== "previous";
