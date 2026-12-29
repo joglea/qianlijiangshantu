@@ -5,8 +5,8 @@ from hashlib import sha256
 import sys
 root=Path(__file__).resolve().parent
 prior=root/'千里江山图-第十八版-工程与原卷.zip'
-increment=root/'千里江山图-第二十一版-工程增量.zip'
-full=root/'千里江山图-第二十一版-工程与原卷.zip'
+increment=root/'千里江山图-第二十二版-工程增量.zip'
+full=root/'千里江山图-第二十二版-工程与原卷.zip'
 
 def fingerprint(path):
     with path.open('rb') as f:
@@ -41,8 +41,12 @@ def include():
     yield root/'近飞复查清单.csv'
     yield root/'LICENSE'
     yield root/'.gitignore'
-    for sub in ['v21','v20','v19','v18','v17','v16','v15','v14','v13','accept12']:
+    for sub in ['v22','v21','v20','v19','v18','v17','v16','v15','v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
+            if sub=='v22':
+                top=f.relative_to(root/'checks'/sub).parts[0]
+                if top in ('v21-bundle','static') or top.startswith(('lens-','cells-','vein-','brush-','preview-','trial-')):continue
+                if f.name=='original.jpg':continue
             if sub=='v21':
                 if f.relative_to(root/'checks'/sub).parts[0] in ('v20-bundle','static'):continue
                 if f.name.startswith(('cap','native','trial','step','test','rim','compare-')):continue
@@ -133,6 +137,8 @@ def write(delta=False):
         assert len(z.namelist())==len(files)
     with project_reader(f) as z:
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ('inspection','offline','dolly','cells','recovery','before-solo/data','before-orbit/data','after-solo/data','after-orbit/data','texture','after/slopes','gestures','macro','runs','clearance','fallback','heights','release-rapid','release-falls-rapid','reference-falls-rapid','repeat-falls-rapid','new-pair-rapid','new2-pair-rapid','old-pair-rapid','old2-pair-rapid'):
+            assert json.loads(z.read(f'checks/v22/{name}.json'))['passed'],name
         for name in ['inspection','offline','geometry','flow','texture','macro','heights','models','water/data','runs','after/slopes','gestures','clearance','release-rapid','release-heavy-rapid','release2-heavy-rapid','release-falls-rapid']:
             for ver in ('v20','v21'):
                 assert json.loads(z.read(f'checks/{ver}/'+name+'.json'))['passed'],name

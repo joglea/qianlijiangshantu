@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>千里江山图 · 近观山石</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color: #183f38;
+      background: #f7f1e4;
+      font:
+        15px/1.75 "Microsoft YaHei",
+        system-ui,
+        sans-serif;
+      --ink: #154942;
+      --rule: #b0b39e;
+      --ochre: #98512c;
+    }
+    body {
+      max-width: 1350px;
+      margin: 0 auto;
+      padding: 24px 4vw 55px;
+    }
+    header,
+    .tools,
+    .controls,
+    figcaption,
+    .statline {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    header {
+      border-top: 3px solid var(--ink);
+      border-bottom: 1px solid var(--rule);
+      padding: 16px 0;
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: STSong, "Songti SC", SimSun, serif;
+      font-weight: 500;
+      line-height: 1.45;
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(27px, 3.15vw, 42px);
+      letter-spacing: 0.08em;
+    }
+    h2 {
+      font-size: 23px;
+      margin-top: 24px;
+    }
+    h3 {
+      font-size: 18px;
+    }
+    small,
+    .note {
+      font-size: 13px;
+      color: #53655b;
+    }
+    small {
+      letter-spacing: 0.11em;
+      color: var(--ochre);
+    }
+    .tools {
+      padding: 14px 0;
+      gap: 10px;
+    }
+    button,
+    select,
+    a {
+      color: inherit;
+      border-radius: 3px;
+      border: 1px solid var(--rule);
+      background: transparent;
+      min-height: 38px;
+      padding: 5px 11px;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--ink);
+    }
+    button[aria-pressed="true"],
+    a {
+      background: var(--ink);
+      color: #fff9e7;
+      border-color: var(--ink);
+    }
+    a:hover {
+      background: #20625a;
+    }
+    select {
+      max-width: 100%;
+      min-width: 0;
+    }
+    .controls {
+      gap: 5px;
+    }
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+    }
+    #meter {
+      flex: 1;
+      accent-color: var(--ink);
+      min-width: 80px;
+    }
+    .scale {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 14px 0;
+    }
+    #point {
+      min-width: 8em;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .compare,
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figure img {
+      width: 100%;
+      display: block;
+      cursor: zoom-in;
+      background: #e7dfcb;
+      border-radius: 3px;
+    }
+    figcaption {
+      padding: 6px 0;
+      font-size: 14px;
+      gap: 5px;
+    }
+    figcaption span:last-child {
+      font-variant-numeric: tabular-nums;
+      color: var(--ochre);
+    }
+    #description {
+      color: var(--ochre);
+      min-height: 27px;
+      font-size: 14px;
+    }
+    p {
+      margin: 7px 0 12px;
+    }
+    .stats {
+      grid-template-columns: repeat(4, 1fr);
+      padding: 12px 0;
+      border-block: 1px solid var(--rule);
+      margin: 20px 0;
+    }
+    .stats strong {
+      display: block;
+      font-family: Georgia, serif;
+      font-weight: 400;
+      font-size: clamp(21px, 2vw, 28px);
+    }
+    .stats span {
+      font-size: 13px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      font-size: 14px;
+    }
+    td,
+    th {
+      padding: 9px 8px;
+      border-bottom: 1px solid #c8c8af;
+      font-weight: 400;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr.active {
+      background: #dae3d5;
+    }
+    th {
+      color: #6c553e;
+    }
+    dialog {
+      width: fit-content;
+      padding: 6px;
+      border: 0;
+      background: #f7f1e4;
+      max-width: 97vw;
+      cursor: zoom-out;
+    }
+    dialog::backdrop {
+      background: rgba(10, 30, 22, 0.8);
+    }
+    dialog img {
+      display: block;
+      max-width: 94vw;
+      max-height: 84vh;
+    }
+    footer {
+      color: #7f725b;
+      border-top: 1px solid var(--rule);
+      padding-top: 16px;
+      margin-top: 26px;
+      letter-spacing: 0.08em;
+    }
+    @media (max-width: 800px) {
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      body {
+        padding: 15px;
+      }
+      .compare {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .tools {
+        align-items: start;
+      }
+      button,
+      select,
+      a {
+        padding: 5px 8px;
+        font-size: 14px;
+      }
+      .scale {
+        gap: 6px;
+      }
+      #point {
+        min-width: 5em;
+        font-size: 13px;
+      }
+      td,
+      th {
+        padding: 7px 2px;
+        font-size: 12px;
+      }
+      .group {
+        width: 100%;
+      }
+      select {
+        flex: 1;
+      }
+      h2 {
+        font-size: 20px;
+      }
+    }
+    @media (max-width: 420px) {
+      h1 {
+        font-size: clamp(21px, 7vw, 27px);
+        letter-spacing: 0.04em;
+      }
+    }
+  </style>
+  <header>
+    <h1>千里江山图 · 近观山石</h1>
+    <small>第二十二版　／　缩放复验</small>
+  </header>
+  <div class="tools">
+    <div class="controls">
+      <button id="orbit">主场景</button><button id="solo">单山近观</button>
+    </div>
+    <div class="group">
+      <button id="prev" aria-label="上一座">←</button
+      ><select id="mountain" aria-label="选择山峰"></select
+      ><button id="next" aria-label="下一座">→</button>
+    </div>
+    <a id="live" target="_blank" rel="noopener">进入三维场景 ↗</a>
+  </div>
+  <div class="compare">
+    <figure>
+      <img id="old" alt="同档缩放的旧版截图" tabindex="0" />
+      <figcaption>
+        <span>第二十一版</span><span id="oldscore"></span>
+      </figcaption>
+    </figure>
+    <figure>
+      <img id="current" alt="同档缩放的新版截图" tabindex="0" />
+      <figcaption>
+        <span>第二十二版</span><span id="newscore"></span>
+      </figcaption>
+    </figure>
+  </div>
+  <div class="scale">
+    <button id="minus" aria-label="缩小">−</button
+    ><input
+      type="range"
+      id="meter"
+      aria-label="放大档位"
+      min="0"
+      max="14"
+      value="14"
+    /><button id="plus" aria-label="放大">＋</button><span id="point"></span>
+  </div>
+  <div id="description" aria-live="polite"></div>
+  <p class="note">
+    拖动滑块查看逐档截图，点击图片看原尺寸。主场景使用鼠标滚轮连续放大 14
+    次。单山近观使用相同的旋转中心，比较第 4、6、9、11、13
+    次放大。两版的镜头距离不同，取景会略有差别。
+  </p>
+  <div class="stats" id="headline"></div>
+  <h2>128 座山峰逐档对照</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>放大次数</th>
+        <th>上版均值</th>
+        <th>本版均值</th>
+        <th>提升山峰</th>
+        <th>变化</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="note">
+    取每张截图正中 240 × 240
+    像素，转为灰度并用一个像素尺度的高斯滤波减弱绢纹与噪点。表格显示相隔 3
+    像素的水平和垂直灰度差绝对值均值。该值反映局部边缘对比，也受构图、明暗与新增纹理影响，不能换算为原画还原度。
+  </p>
+  <p id="caveat"></p>
+  <h2>实际飞行与交互</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>飞行测试</th>
+        <th>绘制帧</th>
+        <th>P95</th>
+        <th>最长</th>
+        <th>停顿</th>
+        <th>迟到</th>
+      </tr>
+    </thead>
+    <tbody id="flight"></tbody>
+  </table>
+  <p class="note">
+    时间单位为毫秒。停顿统计实际绘制间隔超过 160
+    毫秒的次数，迟到表示精细山体尚未进入显示列表。加压测试在 1200 × 780
+    视口下模拟额外 350
+    毫秒资源延迟，旧、新、新、旧交替执行。每轮沿两条路线飞行，数据仅代表本机测试。
+  </p>
+  <p class="note">
+    瀑布航线使用同一组加压参数，依次测试本版首轮、上版对照和本版复跑。每次保留实际记录，包括首次加载时的长帧。
+  </p>
+  <p id="results"></p>
+  <p class="note">
+    另用 390 和 1100 像素宽度复查近景。缩小再放回同一档位，M-0803
+    两次截取的灰度图一致。模拟阻止细分线程时，原始山体仍可见。
+  </p>
+  <h2>近景细节的来源</h2>
+  <p>
+    保留原有画面登记，按视野中高斯的投影大小，在岩面切向和厚度方向生成更小的三维高斯。石片、裂隙和矿物细纹依据局部色调与几何形态推演。快速飞行时暂停近景细分，低速和停下后恢复。极近处仍有细节上限。
+  </p>
+  <footer>
+    北宋　王希孟　／　千里江山图　　静态对照可离线查看，三维入口使用本机 4188
+    端口。
+  </footer>
+  <dialog><img alt="查看原尺寸截图" /></dialog>
+  <script>
+    const report = __DATA__;
+    const $ = (id) => document.getElementById(id),
+      ids = Object.keys(report.names).sort();
+    const menu = $("mountain"),
+      meter = $("meter");
+    for (const id of ids)
+      menu.add(new Option("M-" + id + "　" + report.names[id], id));
+    menu.value = "0803";
+    let solo = false;
+    function show() {
+      const id = solo ? menu.value : "0803",
+        key = solo ? "solo" : "orbit";
+      const index = +meter.value,
+        i = solo ? report.steps[index] : index;
+      const a = report.before[key][id][i],
+        b = report.after[key][id][i];
+      $("old").src = "before-" + key + "/" + id + "-" + i + ".jpg";
+      $("current").src = "after-" + key + "/" + id + "-" + i + ".jpg";
+      $("oldscore").textContent = "边缘对比　" + a.edge.toFixed(2);
+      $("newscore").textContent = "边缘对比　" + b.edge.toFixed(2);
+      $("live").href =
+        "http://127.0.0.1:4188/" +
+        (solo ? "forms.html?angle=macro#M-" + id : "?item=M-0803&angle=back");
+      $("point").textContent = "放大 " + i + " 次";
+      $("minus").disabled = index === 0;
+      $("plus").disabled = index === +meter.max;
+      $("description").textContent =
+        (solo
+          ? "M-" + id + "　" + report.names[id]
+          : "相机至观察中心　" +
+            a.radius.toFixed(2) +
+            " → " +
+            b.radius.toFixed(2)) +
+        "　·　局部新增 " +
+        b.detail.toLocaleString("zh-CN") +
+        " 个高斯";
+      document
+        .querySelectorAll("#rows tr")
+        .forEach((el, j) => el.classList.toggle("active", solo && j === index));
+    }
+    function choose(value) {
+      solo = value;
+      $("solo").setAttribute("aria-pressed", solo);
+      $("orbit").setAttribute("aria-pressed", !solo);
+      if (!solo) menu.value = "0803";
+      meter.max = solo ? 4 : 14;
+      meter.value = meter.max;
+      show();
+    }
+    $("solo").onclick = () => choose(true);
+    $("orbit").onclick = () => choose(false);
+    menu.onchange = () => {
+      if (!solo) choose(true);
+      else show();
+    };
+    function move(d) {
+      menu.selectedIndex = (menu.selectedIndex + d + ids.length) % ids.length;
+      menu.onchange();
+    }
+    $("next").onclick = () => move(1);
+    $("prev").onclick = () => move(-1);
+    meter.oninput = show;
+    $("plus").onclick = () => {
+      meter.stepUp();
+      show();
+    };
+    $("minus").onclick = () => {
+      meter.stepDown();
+      show();
+    };
+    const dialog = document.querySelector("dialog");
+    for (const im of [$("old"), $("current")]) {
+      im.onclick = () => {
+        dialog.querySelector("img").src = im.src;
+        dialog.showModal();
+      };
+      im.onkeydown = (e) => {
+        if (e.key === "Enter") im.click();
+      };
+    }
+    dialog.onclick = () => dialog.close();
+    const { levels, texture, flights, seconds } = report;
+    $("headline").innerHTML = [
+      ["128 / 128", "原机位正面保持一致"],
+      ["640 × 2", "两版分档截图"],
+      [levels.at(-1).better + " / 128", "最末档边缘对比提升"],
+      ["39,936", "镜头净空检查"],
+    ]
+      .map(
+        ([x, y]) =>
+          "<div><strong>" + x + "</strong><span>" + y + "</span></div>",
+      )
+      .join("");
+    function row(key, values) {
+      const tr = $(key).insertRow();
+      for (const v of values) tr.insertCell().textContent = v;
+    }
+    for (const q of levels)
+      row("rows", [
+        q.step,
+        q.before.toFixed(2),
+        q.after.toFixed(2),
+        q.better + " / 128",
+        (q.delta >= 0 ? "+" : "") + q.delta.toFixed(1) + "%",
+      ]);
+    const last = levels.at(-1);
+    $("caveat").textContent =
+      "从第 4 次到第 13 次放大，本版平均边缘对比从 " +
+      levels[0].after.toFixed(2) +
+      " 变为 " +
+      last.after.toFixed(2) +
+      "。" +
+      (last.exceptions.length
+        ? "末档未提升的山峰有 " + last.exceptions.join("、") + "。"
+        : "");
+    const softer = ids.filter(
+      (id) => report.after.solo[id][13].edge < report.after.solo[id][4].edge,
+    ).length;
+    $("caveat").textContent +=
+      "本版有 " + softer + " 座山的最末档比第 4 档柔和。";
+    $("caveat").textContent +=
+      "再用两像素尺度滤波，比较相隔 8 像素的较大明暗变化，末档均值由上版的 " +
+      last.contrast[0].toFixed(2) +
+      " 变为 " +
+      last.contrast[1].toFixed(2) +
+      "。";
+    for (const f of flights)
+      row("flight", [f.label, f.frames, f.p95, f.worst, f.stalls, f.late]);
+    $("results").textContent =
+      "复核 133 处近景切换、104 处直接飞入、8 组鼠标与触摸操作。网页时间轴标称 30 秒，本机播放用时 " +
+      seconds.toFixed(2) +
+      " 秒。";
+    choose(false);
+  </script>
+</html>

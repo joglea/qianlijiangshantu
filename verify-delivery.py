@@ -14,7 +14,7 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第二十一版-静态网页.zip')
+web=Path('千里江山图-第二十二版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
 source=increment if '--incremental' in sys.argv else full
 with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
@@ -55,6 +55,17 @@ with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
     assert build19['passed'] and build19['texture']['same']==128
     assert build19['texture']['images']==582 and build19['records']==656
     assert json.loads(dev.read('checks/v19/offline.json'))['decoded']==1934
+    build22=json.loads(dev.read('checks/v22/inspection.json'))
+    assert build22['passed'] and build22['texture']['same']==128 and build22['texture']['images']==582
+    assert build22['cells']['active']==128 and build22['dolly']['samples']==39936
+    assert json.loads(dev.read('checks/v22/offline.json'))['views']==1310
+    for path in ['rock-detail.js','stone-cells.js','stone.worker.js','lens.js','checks/v22/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes()
+    assert len([name for name in site.namelist() if name.startswith('assets/stone.worker-') and name.endswith('.js')])==1
+    for mode,n in [('solo',640),('orbit',15)]:
+        for phase in ('before','after'):
+            captures=[name for name in dev.namelist() if name.startswith(f'checks/v22/{phase}-{mode}/') and name.endswith('.jpg')]
+            assert len(captures)==n,(mode,phase,len(captures))
     build21=json.loads(dev.read('checks/v21/inspection.json'))
     assert build21['passed'] and build21['texture']['same']==128 and build21['texture']['images']==582
     assert build21['geometry']['extra']==43008 and len(build21['water'])==11
@@ -215,5 +226,6 @@ report={'edition18':build18,'edition17':build17,'edition16':build16,'edition15':
 report['edition19']=build19
 report['edition20']=build20
 report['edition21']=build21
+report['edition22']=build22
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)

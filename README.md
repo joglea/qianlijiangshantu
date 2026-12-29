@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十一版
+# 千里江山图 · 入画　第二十二版
 
 ## 运行网页
 
@@ -11,6 +11,71 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第二十二版　近观山石
+
+进入[近景蓝峰的背坡](http://127.0.0.1:4188/?item=M-0803&angle=back)后用滚轮向前推近，也可以在[单山图录](http://127.0.0.1:4188/forms.html?angle=macro#M-0803)选择另一座山。M-0803 是连续缩放的复现机位。[逐档验收报告](./checks/v22/验收报告.html)保留两版截图和分档指标，请将报告与同目录的四个截图文件夹放在一起。
+
+### 镜头与细分
+
+镜头沿当前观察方向利用剩余的地形净空。观察中心在山体内部时，仍为岩面留出安全距离。单山图录在近看时根据模型包围盒在视线上的投影调整镜头距离，远景和原始正面构图保留原有设置。
+
+stone.worker.js 根据投影尺寸与前后遮挡选择局部椭球，沿原有旋转轴在切平面与厚度方向生成 8、20 或 44 个小高斯。Spark 将子高斯与场景一并排序。仅当对应子高斯进入显示列表时，中心高斯才收缩并减少不透明度。原始记录与物件编号保持不变。每个视图最多增加 65,536 个高斯，窗口宽度小于 700 像素时上限为 28,672 个。高速平移时暂停细分，工作线程不可用时保留基础模型。
+
+微小岩面、干笔和矿物颗粒是按原有几何与颜色推演的细节。近景着色使用随世界坐标固定的多尺度色层，距离越远，越细的笔触会逐渐淡出。原图没有记录的微观结构无法从单幅画中直接验证。
+
+### 部署与复验
+
+「千里江山图-第二十二版-静态网页.zip」可独立部署。第二十二版工程增量包含第十九至二十二版的改动，直接覆盖到一份解压后的第十八版完整工程。工程包内的历史截图供对照用，生成网页无需读取这些截图。
+
+下列命令在完整工程中运行。先构建并启动本机 4190 端口预览，再在另一个终端执行。保留工程包中的旧版采样时，可以跳过旧版采集命令。重新采集时，将 QIANLI_REFERENCE_BUNDLE 设为第二十一版网页包解压后的目录，再执行带有 before 或 old 的测试。飞行性能测试应逐条运行。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v22/'
+$env:QIANLI_BASELINE = 'checks/v21/after/'
+$env:QIANLI_REFERENCE_BUNDLE = 'checks/v22/v21-bundle'
+node checks/v22/focus.mjs before orbit
+node checks/v22/focus.mjs before solo
+$env:QIANLI_REFERENCE_BUNDLE = $null
+node checks/v22/dolly.mjs
+node checks/v22/cells.mjs
+node checks/v22/recovery.mjs
+node checks/v22/focus.mjs after orbit
+node checks/v22/focus.mjs after solo
+node checks/v15/texture.mjs
+node checks/v15/macro.mjs
+node checks/v14/scan.mjs
+node checks/v14/runs.mjs
+node checks/v14/transitions.mjs
+node checks/v14/same.mjs
+node checks/v14/heights.mjs
+node checks/v18/records.mjs
+node checks/v18/fallback.mjs
+node checks/v16/field.mjs
+node checks/v15/nibs.mjs
+python checks/v14/models.py
+node clearance11.mjs
+node zoom-sweep.mjs after
+node gestures11.mjs
+foreach ($name in 'old-pair','new-pair','new2-pair','old2-pair') {
+    if ($name.StartsWith('old')) { $env:QIANLI_REFERENCE_BUNDLE = 'checks/v22/v21-bundle' }
+    else { $env:QIANLI_REFERENCE_BUNDLE = $null }
+    node checks/v14/rapid.mjs $name http://127.0.0.1:4190/ --water --stress
+}
+$env:QIANLI_REFERENCE_BUNDLE = $null
+node checks/v14/rapid.mjs release http://127.0.0.1:4190/ --water
+node checks/v14/rapid.mjs release-falls http://127.0.0.1:4190/ --water --stress --falls
+$env:QIANLI_REFERENCE_BUNDLE = 'checks/v22/v21-bundle'
+node checks/v14/rapid.mjs reference-falls http://127.0.0.1:4190/ --water --stress --falls
+$env:QIANLI_REFERENCE_BUNDLE = $null
+node checks/v14/rapid.mjs repeat-falls http://127.0.0.1:4190/ --water --stress --falls
+node check.mjs
+node checks/v22/report.mjs
+node checks/v22/offline.mjs
+python pack.py --fresh
+python source_package.py --incremental
+python verify-delivery.py --incremental
+```
 
 ## 第二十一版　山色、飞瀑与卷边
 
@@ -26,53 +91,7 @@ npm run preview
 
 水纹用匀加速下落的时间计算相位，经过岩台后重新加速。每段沿用上一段的到达时刻。喷溅的水珠沿抛物线抬升回落，薄雾渐隐，破碎的涟漪由两组沿水面切向排列的高斯构成。参数是画面尺度下的艺术设定，未进行流体力学求解。远处的细小效果逐渐淡出。
 
-[离线验收报告](./checks/v21/验收报告.html)含原卷局部、前后两版的瀑布、转向和卷边截图。报告中的三维链接使用本机 4188 端口，可用 npm run preview -- --port 4188 启动。下方自动测试则使用默认预览端口 4190。
-
-「千里江山图-第二十一版-静态网页.zip」为独立部署包。工程增量包直接基于第十八版完整工程，已包含第十九、二十版改动。解压一份第十八版完整工程后将第二十一版增量解压覆盖到同一目录即可。无需改动历史压缩包。
-
-发布前使用 `python pack.py --fresh` 在临时目录中生成独立构建，核对预览页面使用的脚本，再将网页包解压到子目录并启动浏览器复测。运行 `python source_package.py --incremental` 和 `python verify-delivery.py --incremental` 生成并核验工程增量。
-
-### 第二十一版复验
-
-在完整本地项目目录安装依赖，运行 npm run build 和 npm run preview。测试期间保持 dist 不变。Python 检查使用 NumPy。水流分层检查用固定机位、固定时刻比较水流、飞溅、水雾和潭面波纹各自造成的变化。飞行测试请逐条单独运行。
-
-```powershell
-$env:QIANLI_CHECK_DIR = 'checks/v21/'
-$env:QIANLI_BASELINE = 'checks/v20/after/'
-node checks/v20/geometry.mjs
-node checks/v20/flow.mjs
-node checks/v20/mobile.mjs
-node checks/v21/orbit.mjs
-node checks/v14/water.mjs
-node checks/v14/rapid.mjs release http://127.0.0.1:4190/ --water
-foreach ($name in 'release-heavy','release2-heavy','new-pair','new2-pair') {
-    node checks/v14/rapid.mjs $name http://127.0.0.1:4190/ --water --stress
-}
-node checks/v14/rapid.mjs release-falls http://127.0.0.1:4190/ --water --stress --falls
-node checks/v18/records.mjs
-node checks/v18/fallback.mjs
-node checks/v16/field.mjs
-node checks/v15/nibs.mjs
-python checks/v14/models.py
-node checks/v17/targets.mjs after
-node checks/v15/texture.mjs
-node checks/v15/macro.mjs
-node clearance11.mjs
-node zoom-sweep.mjs after
-node gestures11.mjs
-node checks/v14/scan.mjs
-node checks/v14/runs.mjs
-node checks/v14/transitions.mjs
-node checks/v14/same.mjs
-node checks/v14/heights.mjs
-node check.mjs
-node checks/v21/report.mjs
-node checks/v21/offline.mjs
-```
-
-旧版对照数据随工程保留。重跑时将 QIANLI_REFERENCE_BUNDLE 指向第二十版网页包的解压目录，运行 node checks/v21/orbit.mjs --before 记录旧版转向。使用上述 rapid.mjs 命令，将 release 改为 before，new 改为 old。交替测试次序为 old-pair、new-pair、new2-pair、old2-pair，测新版前清除该变量。
-
-运行 python pack.py 打包并测试子目录部署。执行 python source_package.py --incremental 生成工程增量，再执行 python verify-delivery.py --incremental 核对基础包、工程改动、静态网页和独立模型。完整工程打包时去掉 --incremental。
+[离线验收报告](./checks/v21/验收报告.html)含原卷局部、前后两版的瀑布、转向和卷边截图。报告中的三维链接使用本机 4188 端口，可用 npm run preview -- --port 4188 启动。网页验收自动化使用 4190 端口。
 
 ## 第十九版　近看山石与高速飞行
 
