@@ -495,7 +495,9 @@ export class Atlas {
             gap(eyeX, eyeY, eyeZ),
             gap(target.x, target.y, target.z),
           );
-          const warmRadius = small ? 247 : 336;
+          // Let the nearest ridges finish their first sort before takeoff.
+          // The memory and visible-splat budgets below still apply.
+          const warmRadius = small ? 247 : 450;
           if (!s.objectKey && !moving && dist < warmRadius)
             this.warmNear.add(hill.key);
           if (!s.objectKey && dist < (moving ? 190 : warmRadius)) {
@@ -505,7 +507,7 @@ export class Atlas {
               Math.min(time, queueForDisplay.get(hill.key) ?? Infinity),
             );
           }
-          if (dist < (moving ? 158 : small ? 325 : 530))
+          if (dist < (moving ? 158 : small ? 325 : 600))
             add(hill.key, hill.origin, t * 160 + dist + 52, hill.count);
         }
         if (!moving) continue;
