@@ -6,6 +6,7 @@ uniform sampler2D paperNoise;
 uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
+uniform float fastTravel;
 uniform float reverseGain;
 uniform bool infer17;
 float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
@@ -185,12 +186,27 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
 }
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  // Long translations sweep the finest bristles across many pixels in
+  // one frame. Retain object-space pigment at three coarser scales.
+  float rush=w.z<.001?fastTravel:0.;
+  vec3 rapid=c;
+  if(rush>0.){
+    float wash=crystal(vec3(1.71,.94,1.85)*p,2.*footprint);
+    float ink=crystal(vec3(5.8,3.1,6.4)*p,6.5*footprint);
+    float grit=crystal(13.13*p,14.*footprint);
+    float weight=(.48+.52*smoothstep(.05,.29,c.g))*(1.-.5*w.y);
+    rapid=max(vec3(0.),c+weight*w.x*(.122*wash+.117*ink+.116*grit));
+    if(rush>=1.)return rapid;
+  }
   if(w.w>.005 && w.x>.005){
     float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
-    if(gain>=.999)return mix(c,brokenWash(p,c,w.y,footprint),w.x*w.w);
-    vec3 value=stoneInk(p,c,w.y,footprint);
-    if(gain>.001)value=mix(value,brokenWash(p,c,w.y,footprint),gain);
-    return mix(c,value,w.x*w.w);
+    vec3 value;
+    if(gain>=.999)value=brokenWash(p,c,w.y,footprint);
+    else {
+      value=stoneInk(p,c,w.y,footprint);
+      if(gain>.001)value=mix(value,brokenWash(p,c,w.y,footprint),gain);
+    }
+    return mix(mix(c,value,w.x*w.w),rapid,rush);
   }
   if(w.x<.006)return c;
   float grain=0.;
@@ -261,5 +277,5 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     float ripple=sin(phase*2.75)*.011+.062*wash+.047*sheen*smoothstep(.05,.35,C)+.021*D;
     grain=mix(grain,ripple+.083*glint+.014*thread,w.z);
   }
-  return max(c+w.x*grain*(.56+smoothstep(.1,.5,c.g)*.58),vec3(.0));
+  return mix(max(c+w.x*grain*(.56+smoothstep(.1,.5,c.g)*.58),vec3(.0)),rapid,rush);
 }

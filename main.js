@@ -754,6 +754,7 @@ async function init() {
     pointer.set(0, 0);
   });
   function tickNav(dt) {
+    travelInput = false;
     if (state.flat || panel.open) return;
     if (auto && nav) nav.yaw += dt * 0.34;
     if (mode === "orbit" && nav?.objectId) updateStudy(nav);
@@ -778,13 +779,12 @@ async function init() {
                   nav.objectKey ? 1.4 : 12,
                   114,
                 ));
-      move(
-        (key("d") - key("a") + key("arrowright") - key("arrowleft") + joy.x) *
-          speed,
-        (key("e") - key("q")) * speed,
-        (key("w") - key("s") + key("arrowup") - key("arrowdown") - joy.y) *
-          speed,
-      );
+      const dx =
+          key("d") - key("a") + key("arrowright") - key("arrowleft") + joy.x,
+        dy = key("e") - key("q"),
+        dz = key("w") - key("s") + key("arrowup") - key("arrowdown") - joy.y;
+      travelInput = !!(dx || dy || dz);
+      move(dx * speed, dy * speed, dz * speed);
     }
     drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
   }
@@ -801,7 +801,8 @@ async function init() {
   }
   let last = 0,
     firstDraw;
-  let previousEye;
+  let previousEye,
+    travelInput = false;
   const velocity = new T.Vector3();
   function tick(now) {
     if (broken) return;
@@ -855,6 +856,17 @@ async function init() {
       velocity.clampLength(0, 540);
     }
     previousEye = currentEye;
+    // Measure real travel, not wheel zoom or an orbit around a selected item.
+    const fast =
+      travelInput && dt > 0
+        ? T.MathUtils.smoothstep(velocity.length(), 170, 300)
+        : 0;
+    // Ease back to the full brush when braking. A single stationary
+    // sample along a cliff should not toggle all the fine layers.
+    state.fastTravel =
+      s.flight && !s.objectKey
+        ? Math.max(fast, (state.fastTravel || 0) - dt * 9)
+        : 0;
     atlas.anticipate(s, aspect, velocity);
     state.meeting = atlas.meeting;
     fine.update(
@@ -1146,6 +1158,7 @@ async function init() {
       missing: atlas.missing,
       live: atlas.live.size,
       packing: { ...packingStats },
+      fastTravel: state.fastTravel,
       queued: atlas.queue.size,
       draw: r.info.render.calls,
       visible: spark.visible,

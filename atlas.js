@@ -462,6 +462,35 @@ export class Atlas {
       this.lastVelocity = velocity.clone();
       const small = innerWidth < 700;
       const budget = small ? 1650000 : 3320000;
+      // A missing stretch of bank blocks presentation, even when every
+      // summit is ready. Reserve two small requests outside the heavy
+      // mesh queue. Keep the existing far/near/shore exclusion in sync().
+      const eyeX = s.target.x + Math.cos(s.tilt) * s.radius * Math.sin(s.yaw);
+      const reach = Math.max(335, Math.min(1180, 0.51 * s.span * aspect) + 242);
+      const lo = Math.min(eyeX, s.target.x) + Math.min(0, velocity.x * 1.65);
+      const hi = Math.max(eyeX, s.target.x) + Math.max(0, velocity.x * 1.65);
+      const margin = reach + (moving ? 96 : small ? 320 : 480);
+      let slots = 2;
+      for (const k of this.queue.keys()) if (k.startsWith("far")) slots--;
+      if (slots > 0) {
+        const distance = (t) =>
+          Math.min(Math.abs(t.x - eyeX), Math.abs(t.x - s.target.x));
+        for (const t of tiles
+          .filter((t) => t.x >= lo - margin && t.x <= hi + margin)
+          .sort((a, b) => distance(a) - distance(b))) {
+          const id = pad(t.i),
+            key = "far" + id;
+          if (
+            this.live.has(key) ||
+            this.queue.has(key) ||
+            this.live.has("near" + id) ||
+            this.live.has("shore" + id)
+          )
+            continue;
+          this.fetch(key, t.x, true).catch(() => {});
+          if (--slots === 0) break;
+        }
+      }
       const old = this.closeTo;
       const goals = new Map();
       const queueForDisplay = new Map();

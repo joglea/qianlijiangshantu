@@ -119,6 +119,7 @@ export function makeRenderer(canvas) {
     depthWash: { value: 0 },
     inspectScale: { value: 0 },
     detailPixels: { value: 0 },
+    fastTravel: { value: 0 },
     paperNoise: { value: noise },
     mineralGrain: { value: grain },
     voyage: u.clockS,
@@ -369,6 +370,7 @@ export function makeRenderer(canvas) {
   function setup(s, state) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
+    mat.uniforms.fastTravel.value = state.fastTravel || 0;
     mat.uniforms.altitude.value = s.flight
       ? T.MathUtils.smoothstep(camera.position.y, 290, 650)
       : 0;

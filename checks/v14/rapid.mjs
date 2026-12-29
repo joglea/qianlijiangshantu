@@ -39,6 +39,17 @@ try {
       reducedMotion: "reduce",
     });
     let lag = false;
+    // Replay an archived entry and its Vite modules against the same
+    // unchanged, locally hosted atlas and relief files as the live build.
+    const ref = process.env.QIANLI_REFERENCE_BUNDLE;
+    if (ref) {
+      await p.route(base + "?review&focus=peak", (r) =>
+        r.fulfill({ path: ref + "/index.html" }),
+      );
+      await p.route(/\/assets\/[\w.\-]+\.(js|css)$/, (r) =>
+        r.fulfill({ path: ref + new URL(r.request().url()).pathname }),
+      );
+    }
     p.on("pageerror", (e) => out.errors.push(e.message.slice(0, 200)));
     p.on("response", (r) => {
       if (!r.ok() && r.status() !== 304) out.errors.push(r.url());
@@ -61,9 +72,27 @@ try {
     await p.evaluate((t) => window.aim(t), target);
     await p.keyboard.press("f");
     await p.keyboard.press("h");
+    // The navigation target can already be new while the canvas still
+    // holds the previous valley waiting for the first bank to arrive.
+    await p.waitForFunction(
+      ([x, yaw]) => {
+        const q = window.review();
+        return (
+          q.mode === "fly" &&
+          Math.abs(q.eye[0] - x) < 1 &&
+          Math.cos(q.yaw - (yaw * Math.PI) / 180) > 0.99999 &&
+          !q.missing &&
+          !q.finePending
+        );
+      },
+      [target[0], yaw],
+      { timeout: 55000 },
+    );
     await ready();
     await p.waitForTimeout(1200);
     const initial = await p.evaluate(() => window.review());
+    if (ref) assert.equal(initial.fastTravel, undefined);
+    assert(Math.abs(initial.eye[0] - target[0]) < 1);
     lag = true;
     const rows = await p.evaluate(
       async ([sign, key]) => {
@@ -83,6 +112,7 @@ try {
             eye: s.eye,
             frames: s.frames,
             splats: s.count,
+            fastTravel: s.fastTravel,
             queue: s.queued,
             target: s.target,
             span: s.span,
@@ -108,7 +138,21 @@ try {
     await ready();
     await p.waitForTimeout(480);
     const s = await p.evaluate(() => window.review());
+    const drawn = rows.filter(
+      (q, i) => q.frames !== (i ? rows[i - 1].frames : initial.frames),
+    );
+    const drawTimes = drawn
+      .map((q, i) => q.t - (drawn[i - 1]?.t || 0))
+      .sort((a, b) => a - b);
+    assert(
+      drawn.length && Math.abs(rows.at(-1).eye[0] - initial.eye[0]) < 1160,
+    );
     assert(Math.abs(s.eye[0] - initial.eye[0]) > 1100);
+    if (s.fastTravel !== undefined) {
+      assert.equal(initial.fastTravel, 0);
+      assert(rows.some((r) => r.fastTravel === 1));
+      assert.equal(s.fastTravel, 0);
+    }
     const atlas = new Atlas();
     globalThis.innerWidth = 800;
     atlas.keys = new Set(initial.assets);
@@ -153,6 +197,10 @@ try {
       .map((row, i) => row.t - (rows[i - 1]?.t || 0))
       .sort((a, b) => a - b);
     const stats = {
+      draws: drawn.length,
+      drawP95: Math.round(drawTimes[Math.floor(drawTimes.length * 0.95)]),
+      drawWorst: Math.round(drawTimes.at(-1)),
+      drawStalls: drawTimes.filter((t) => t > 160).length,
       p95: Math.round(times[Math.floor(times.length * 0.95)]),
       worst: Math.round(times.at(-1)),
       peakSplats: Math.max(...rows.map((r) => r.splats)),
@@ -170,7 +218,7 @@ try {
       settled: s.missing === 0,
     };
     console.log({ ...stats, wanted: stats.wanted.length });
-    out.tests.push({ stats, rows });
+    out.tests.push({ stats, rows, drawTimes });
     await p.close();
   }
   assert(!out.errors.length);
