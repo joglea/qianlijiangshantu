@@ -94,7 +94,7 @@ if (!process.argv.includes("--preview")) {
   assert(scan.passed && !scan.errors.length);
   assert.equal(ids.length, 128);
   assert.equal(same, 128);
-  assert.equal(summary.images, /^checks\/v1[789]\/$/.test(root) ? 582 : 544);
+  assert.equal(summary.images, /^checks\/v(1[789]|20)\/$/.test(root) ? 582 : 544);
   assert.equal(summary.macro.pairs, process.env.QIANLI_BASELINE ? 128 : 8);
   assert.equal(summary.brush.pairs, 128);
   fs.writeFileSync(

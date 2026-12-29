@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>泉声入画 · 千里江山图第二十版复验</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f6f1e4;
+      color: #193e37;
+      max-width: 1180px;
+      margin: auto;
+      padding: 24px clamp(14px, 4vw, 50px) 64px;
+      font:
+        16px/1.65 system-ui,
+        "Microsoft YaHei",
+        sans-serif;
+    }
+    header,
+    .nav,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-top: 3px solid #25534b;
+      border-bottom: 1px solid #a6b4a5;
+      padding: 16px 0;
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: "Songti SC", "SimSun", serif;
+      letter-spacing: 0.07em;
+      font-weight: 500;
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(28px, 3.6vw, 44px);
+    }
+    h2 {
+      font-size: 24px;
+    }
+    h3 {
+      font-size: 22px;
+      border-top: 1px solid #adb2a0;
+      margin: 32px 0 8px;
+      padding-top: 16px;
+    }
+    em {
+      font-style: normal;
+      color: #984c2e;
+      letter-spacing: 0.12em;
+    }
+    b {
+      color: #924529;
+      font-weight: 500;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 18px 0;
+    }
+    button,
+    a {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 1px solid #a8b5a5;
+      padding: 5px 12px;
+      cursor: pointer;
+      border-radius: 3px;
+      text-decoration: none;
+    }
+    button[aria-pressed="true"],
+    a {
+      background: #195449;
+      color: #fffbea;
+      border-color: #195449;
+    }
+    button:hover,
+    a:hover {
+      border-color: #924529;
+      box-shadow: inset 0 -2px #ad7950;
+    }
+    nav button {
+      font:
+        15px/1.6 "Songti SC",
+        "SimSun",
+        serif;
+      padding: 5px 9px;
+    }
+    .views {
+      display: grid;
+      grid-template-columns: 1fr 2.15fr;
+      gap: 14px;
+      margin-top: 15px;
+      align-items: start;
+    }
+    figure {
+      margin: 0;
+    }
+    img {
+      width: 100%;
+      display: block;
+      background: #e5d9ba;
+      object-fit: contain;
+    }
+    #crop {
+      aspect-ratio: 1/1;
+    }
+    #image {
+      aspect-ratio: 860/620;
+      cursor: zoom-in;
+    }
+    figcaption,
+    .note {
+      font-size: 14px;
+      color: #5e6556;
+      margin: 6px 0 12px;
+    }
+    p {
+      margin: 0.55em 0 1em;
+    }
+    #stops {
+      line-height: 1.9;
+      font-variant-numeric: tabular-nums;
+    }
+    .line {
+      justify-content: flex-start;
+      gap: 6px;
+    }
+    .slot {
+      font-size: 14px;
+    }
+    #number {
+      font:
+        14px/1.6 ui-monospace,
+        monospace;
+    }
+    .scroller {
+      overflow: auto;
+      max-width: 100%;
+      margin-top: 12px;
+    }
+    table {
+      font:
+        15px/1.75 system-ui,
+        sans-serif;
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 730px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      border-bottom: 1px solid #c5c7b2;
+      padding: 6px 10px;
+    }
+    th {
+      font-weight: 500;
+      color: #305c4e;
+    }
+    th:first-child {
+      text-align: left;
+    }
+    thead tr:first-child th:not(:first-child) {
+      text-align: center;
+    }
+    th:nth-child(n + 6),
+    td:nth-child(n + 6),
+    thead tr:first-child th:last-child {
+      background: #e3eadc;
+    }
+    dialog {
+      width: min(1100px, 96vw);
+      padding: 0;
+      border: none;
+      background: #1a2421;
+      cursor: zoom-out;
+    }
+    dialog::backdrop {
+      background: #081612e0;
+    }
+    dialog img {
+      max-height: 86vh;
+      background: #1a2421;
+    }
+    dialog button {
+      position: absolute;
+      right: 8px;
+      top: 8px;
+      background: #f6f1e4;
+    }
+    footer {
+      margin-top: 26px;
+      border-top: 1px solid #b7baa9;
+      padding: 15px 0;
+      color: #814833;
+    }
+    @media (max-width: 700px) {
+      body {
+        font-size: 14px;
+        padding-top: 12px;
+      }
+      .views {
+        grid-template-columns: 1fr;
+      }
+      .nav {
+        gap: 9px;
+      }
+      header {
+        padding: 12px 0;
+      }
+      nav {
+        margin: 12px 0;
+        gap: 5px;
+      }
+      nav button {
+        font-size: 14px;
+        padding: 4px 6px;
+      }
+      button,
+      a {
+        padding: 5px 8px;
+      }
+      h2,
+      h3 {
+        font-size: 20px;
+      }
+      figure:first-child {
+        display: grid;
+        grid-template-columns: 37% 1fr;
+        column-gap: 10px;
+      }
+      figure:first-child img {
+        grid-row: 1/4;
+      }
+      .note,
+      figcaption {
+        font-size: 13px;
+      }
+      #stops {
+        font-size: 13px;
+        margin-bottom: 0;
+      }
+      #number {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <header>
+    <h1>千里江山图 · 飞瀑</h1>
+    <em>第二十版　十一处飞泉复验</em>
+  </header>
+  <nav aria-label="选择瀑布"></nav>
+  <div class="nav">
+    <div class="line">
+      <button aria-label="上一处" id="prev">←</button>
+      <button aria-label="下一处" id="next">→</button>
+      <h2 id="title"></h2>
+    </div>
+    <div class="line">
+      <span id="number"></span>
+      <a id="live" target="_blank" rel="noopener">进入三维场景 ↗</a>
+    </div>
+  </div>
+  <div class="views">
+    <figure>
+      <img id="crop" alt="原卷局部" />
+      <figcaption>原卷局部 · 相邻景物一并保留</figcaption>
+      <div id="stops"></div>
+      <p class="note">点击大图放大。进入本机网页后，按 M 切换动静，按 F 飞入，拖动可转向。</p>
+    </figure>
+    <figure>
+      <img id="image" role="button" alt="三维场景截图" tabindex="0" />
+      <figcaption class="line">
+        <button data-mode="active" aria-pressed="true">水流开启</button>
+        <button data-mode="still" aria-pressed="false">水流关闭</button>
+        <span>同机位静帧 · 动态帧取自 2.15 秒</span>
+      </figcaption>
+    </figure>
+  </div>
+  <div id="measure" class="note" aria-live="polite"></div>
+  <h3>水流如何落下</h3>
+  <p>
+    沿原有的 28 股水流定位 28 个落脚点，再参考原画叠水的位置推演 18
+    处中途岩台。水纹在每一段随落差加速，在岩台处收缓。飞溅的水珠沿抛物线落回，薄雾慢慢向上散开，潭面留下两道时断时续的细波。岩台、潭面和水势属于三维推演，使用统一的
+    30 秒时间轴。
+  </p>
+  <p class="note">
+    取同一镜头、同一时刻，依次关闭水流、飞溅、薄雾和涟漪，统计画面中央区域中灰度差达到 3
+    的像素数。该数据用来确认效果可见，不能用来判断画面优劣。截图可离线浏览，三维场景需要本机网页服务。
+  </p>
+  <h3>飞行流畅度</h3>
+  <p>
+    两版都开启动态效果，每次测试沿两条路线各飞行约 1,120 个场景单位。常规测试为 800 ×
+    520，资源延迟 200 毫秒。其余测试为 1200 × 780，资源延迟 350
+    毫秒。「正对瀑布」穿过第八段和第四段的瀑布群。「交替」采用旧、新、新、旧的顺序复测。
+  </p>
+  <div class="scroller" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th>飞行路线</th>
+          <th colspan="4">第十九版</th>
+          <th colspan="4">第二十版</th>
+        </tr>
+        <tr>
+          <th>同机测试</th>
+          <th>P95</th>
+          <th>最长</th>
+          <th>停顿</th>
+          <th>迟到 / 采样</th>
+          <th>P95</th>
+          <th>最长</th>
+          <th>停顿</th>
+          <th>迟到 / 采样</th>
+        </tr>
+      </thead>
+      <tbody>{{table}}</tbody>
+    </table>
+  </div>
+  <p class="note">
+    P95 和最长间隔的单位是毫秒，间隔按实际提交绘制的帧计算，超过 160
+    毫秒计一次停顿。迟到表示采样时精细山体尚未进入 Spark
+    显示列表。结果会随设备、网络和后台负载波动。
+  </p>
+  <h3>全卷检查</h3>
+  <p>
+    128 座山峰的正面截图与第十九版一致。582 个机位中有 {{matching}}
+    个机位的截图逐字节相同。检查了 {{samples}} 个缩放采样、26,624 个地形净空采样、133
+    处近景切换及 104 处直接飞入。另复查高空俯览、触控缩放和倒放。30 秒网页时间轴本机用时
+    {{seconds}} 秒。
+  </p>
+  <footer>王希孟　千里江山图　／　青绿山水 · 三维高斯</footer>
+  <dialog aria-label="查看大图">
+    <img alt="水流局部放大" />
+    <button>关闭</button>
+  </dialog>
+  <script>
+    const list = {{gallery}},
+      $ = (s) => document.querySelector(s),
+      nav = $("nav"),
+      image = $("#image");
+    let current = 0,
+      mode = "active";
+    const num = (k) => k.toLocaleString("zh-CN");
+    function show(i) {
+      current = (i + list.length) % list.length;
+      const q = list[current];
+      document
+        .querySelectorAll("[data-mode]")
+        .forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+      Array.from(nav.children).forEach((b, j) => b.setAttribute("aria-pressed", j === current));
+      $("#title").textContent = q.name;
+      $("#number").textContent = q.id + "  ·  " + (current + 1) + " / " + list.length;
+      $("#live").href = "http://127.0.0.1:4188/?item=" + q.id;
+      $("#crop").src = q.crop;
+      image.src = q[mode];
+      image.alt = q.name + " · " + (mode === "active" ? "水流开启" : "水流关闭");
+      $("#stops").textContent =
+        q.stops.length -
+        1 +
+        " 段落差　" +
+        q.contacts +
+        " 个落点。总落差为 " +
+        (q.stops[0] - q.stops.at(-1)).toFixed(1) +
+        " 个场景单位。";
+      $("#measure").textContent =
+        "可见变化像素　水流 " +
+        num(q.water.pixels) +
+        "　飞溅 " +
+        num(q.spray.pixels) +
+        "　薄雾 " +
+        num(q.mist.pixels) +
+        "　涟漪 " +
+        num(q.waves.pixels);
+    }
+    list.forEach((q, i) => {
+      const el = document.createElement("button");
+      el.textContent = q.name;
+      el.onclick = () => show(i);
+      nav.append(el);
+    });
+    document.querySelectorAll("[data-mode]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          mode = b.dataset.mode;
+          show(current);
+        }),
+    );
+    $("#prev").onclick = () => show(current - 1);
+    $("#next").onclick = () => show(current + 1);
+    const dialog = $("dialog");
+    image.onclick = () => {
+      $("dialog img").src = image.src;
+      dialog.showModal();
+    };
+    image.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        image.click();
+      }
+    };
+    dialog.onclick = () => dialog.close();
+    show(list.findIndex((q) => q.id === "V-0501"));
+  </script>
+</html>
