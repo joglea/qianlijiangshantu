@@ -12,9 +12,9 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第十六版-静态网页.zip')
+web=Path('千里江山图-第十七版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
-source=Path('千里江山图-第十六版-工程与原卷.zip')
+source=Path('千里江山图-第十七版-工程与原卷.zip')
 with archive(web) as site,archive(models) as ply,archive(source) as dev:
     data=site.read('register/items.json')
     assert data==dev.read('public/register/items.json')==Path('public/register/items.json').read_bytes()
@@ -34,6 +34,13 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     assert payload==dev.read('public/strata16.gsz')
     assert sha256(payload).hexdigest()==build16['strata']['sha256']
     assert build16['strata']['front']==build16['models']['front']
+    for name in ['foothills.js','checks/v17/targets.mjs','checks/v17/验收报告.html']:
+        assert dev.read(name)==Path(name).read_bytes()
+    build17=json.loads(dev.read('checks/v17/inspection.json'))
+    assert build17['passed'] and build17['texture']['same']==128
+    assert build17['texture']['images']==582 and build17['palette']['improved']==10
+    assert json.loads(dev.read('checks/v17/offline.json'))['decoded']==1420
+    assert build17['strata']['sha256']==build16['strata']['sha256']
     assert not any('/cleanup-result.json' in name for name in dev.namelist())
     assert dev.read('近飞复查清单.csv')==Path('近飞复查清单.csv').read_bytes()
     contacts=json.loads(dev.read('checks/v8/feet.json'))
@@ -175,6 +182,6 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     assert json.loads(dev.read('checks/package.json.txt'))['sha256']==digest(web)
     counts=Counter(o['type'] for o in singles.values())
 stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
-report={'edition16':build16,'edition15':inspection,'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
+report={'edition17':build17,'edition16':build16,'edition15':inspection,'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)

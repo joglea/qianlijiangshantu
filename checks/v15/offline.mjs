@@ -15,6 +15,11 @@ try {
     timeout: 60000,
   });
   assert.equal(await page.locator("#pick option").count(), 128);
+  if (root === "checks/v17/") {
+    assert.equal(await page.locator("[data-peak]").count(), 10);
+    await page.locator('[data-peak="M-0413"]').click();
+    assert.equal(await page.inputValue("#pick"), "M-0413");
+  }
   const decoded = await page.evaluate(async () => {
     const select = document.querySelector("#pick");
     const modes = document.querySelectorAll("[data-mode]");
@@ -23,6 +28,7 @@ try {
       select.selectedIndex = i;
       select.dispatchEvent(new Event("change"));
       for (const button of modes) {
+        if (button.hidden) continue;
         button.click();
         const images = Array.from(document.images);
         await Promise.all(images.map((img) => img.decode()));
@@ -33,13 +39,16 @@ try {
     }
     return count;
   });
-  assert.equal(decoded, 128 * 2 * (root === "checks/v16/" ? 5 : 4));
+  assert.equal(
+    decoded,
+    root === "checks/v17/" ? 1420 : 128 * 2 * (root === "checks/v16/" ? 5 : 4),
+  );
   for (const w of [1280, 390, 320]) {
     await page.setViewportSize({ width: w, height: 840 });
-    for (const id of ["M-0206", "M-0803", "M-0410"]) {
+    for (const id of ["M-0206", "M-0803", "M-0807"]) {
       await page.selectOption("#pick", id);
       for (const mode of await page
-        .locator("[data-mode]")
+        .locator("[data-mode]:visible")
         .evaluateAll((items) => items.map((b) => b.dataset.mode))) {
         await page.locator('[data-mode="' + mode + '"]').click();
         assert(

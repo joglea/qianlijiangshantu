@@ -87,5 +87,8 @@ for (const [code, k] of profileIndex) {
 assert(peakRatio < 3.5);
 assert.equal(dabs, stats.summary.nibs);
 const result = { peaks: bank.size, loads, dabs, peakRatio, passed: true };
-fs.writeFileSync("checks/v16/field.json", JSON.stringify(result, null, 1));
+fs.writeFileSync(
+  (process.env.QIANLI_CHECK_DIR || "checks/v16/") + "field.json",
+  JSON.stringify(result, null, 1),
+);
 console.log(result);
