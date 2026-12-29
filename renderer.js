@@ -120,6 +120,7 @@ export function makeRenderer(canvas) {
     inspectScale: { value: 0 },
     detailPixels: { value: 0 },
     fastTravel: { value: 0 },
+    registeredInk: { value: 0 },
     paperNoise: { value: noise },
     mineralGrain: { value: grain },
     voyage: u.clockS,
@@ -371,6 +372,11 @@ export function makeRenderer(canvas) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
     mat.uniforms.fastTravel.value = state.fastTravel || 0;
+    mat.uniforms.registeredInk.value = s.canonical
+      ? state.fit
+        ? T.MathUtils.smoothstep(s.span / state.fit, 0.32, 0.85)
+        : 1
+      : 0;
     mat.uniforms.altitude.value = s.flight
       ? T.MathUtils.smoothstep(camera.position.y, 290, 650)
       : 0;
@@ -426,7 +432,8 @@ export function makeRenderer(canvas) {
       ? 0
       : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
     mat.uniforms.infer16.value = state.tone !== "old";
-    mat.uniforms.infer17.value = state.tone !== "old" && state.tone !== "previous";
+    mat.uniforms.infer17.value =
+      state.tone !== "old" && state.tone !== "previous";
     mat.uniforms.reverseGain.value =
       state.flat ||
       state.raw ||

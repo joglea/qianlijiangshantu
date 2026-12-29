@@ -188,6 +188,9 @@ export function cabinet(canvas) {
     pose.radius = distanceFor(pose.span);
     fine.update(pose, [mesh], canvas.dataset.item, true);
     canvas.dataset.refined = String(fine.count);
+    // Use the fitted framing as the registration reference at any DPI.
+    // A deliberate close zoom can then resolve the finer dry brush.
+    state.fit = fit;
     draw(setup(pose, state));
     frame = requestAnimationFrame(paint);
   }

@@ -7,6 +7,7 @@ uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
 uniform float fastTravel;
+uniform float registeredInk;
 uniform float reverseGain;
 uniform bool infer17;
 float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
@@ -142,6 +143,12 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     float lit=smoothstep(.11,.36,-flow+.38*grove);
     float broken=smoothstep(-.16,.34,curl+.29*bend);
     float vein=(.061*lit-.108*dark)*broken;
+    if(registeredInk>0.){
+      float width=.038+min(.26,1.67*pitch);
+      float darkOld=1.-smoothstep(.004,width,abs(line));
+      float litOld=1.-smoothstep(.004,width,abs(line+.107));
+      vein=mix(vein,(.092*litOld-.163*darkOld)*broken,registeredInk);
+    }
     float stipple=moss(stone*vec2(18.7,11.1)+vec2(1.39*flow,.72*grove));
     float hair=moss(vec2(7.6*slant+.61*stipple,6.2*arch+.41*grit));
     float veryNear=1.-smoothstep(.007,.036,pitch);
@@ -165,6 +172,11 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     float rim=smoothstep(-.21,.36,grove-.32*bend);
     float notch=smoothstep(.13,.40,split);
     float lip=smoothstep(.15,.43,fault-.28*split);
+    if(registeredInk>0.){
+      float band=.028+clamp(pitch*1.84,.006,.115);
+      notch=mix(notch,1.-smoothstep(.002,band,abs(split)),registeredInk);
+      lip=mix(lip,1.-smoothstep(.002,band*.84,abs(split+.088)),registeredInk);
+    }
     float crumb=moss(8.96*crossCut+.57*facet)+.45*moss(14.41*s-.51*wash);
     grain+=nearRock*(.086*fault+.045*facet+.084*crumb+(.085*lip-.153*notch)*rim);
   }
@@ -243,6 +255,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     float veins=moss(vec2(1.14*layer.x+.36*ledge+1.8*A,layer.y*.31+.5*B));
     float cut=moss(vec2(layer.x*.61+.47*B,layer.y*3.17+.65*A+.2*veins));
     float edge=smoothstep(.15,.43,cut+.25*veins);
+    if(registeredInk>0.)edge=mix(edge,1.-smoothstep(.016,.11,abs(cut+.25*veins-.08)),registeredInk);
     float core=smoothstep(-.09,.27,veins+.35*B);
     float mica=moss(vec2(24.*layer.x+3.*C,17.*ledge+1.7*B));
     float powder=moss(39.*b+vec2(3.*C,2.*D));
