@@ -423,8 +423,8 @@ export function makeRenderer(canvas) {
     mat.uniforms.away.value = state.isolated
       ? 0
       : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
-    mat.uniforms.infer16.value = state.infer !== false;
-    mat.uniforms.infer17.value = state.infer !== false;
+    mat.uniforms.infer16.value = state.tone !== "old";
+    mat.uniforms.infer17.value = state.tone !== "old" && state.tone !== "previous";
     mat.uniforms.reverseGain.value =
       state.flat ||
       state.raw ||

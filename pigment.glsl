@@ -7,6 +7,7 @@ uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
 uniform float reverseGain;
+uniform bool infer17;
 float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
 // Sample a continuous 3D volume instead of dragging a projected brush
 // line across an edge-on surface. Pitch is the pixel size in scene units.
@@ -50,6 +51,35 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
     ink+=(1.-smoothstep(.018,.06,pitch))*(.085*grain+.078*dust);
   }
   vec3 colour=vec3(-.029,.008,.027)*(tint+.44*cut)+vec3(.043,.016,-.017)*wash;
+  if(infer17 && pitch<.108){
+    // A cut has a dark lip and a thinner dry highlight. The colour
+    // field and the break in the brush both live in 3D object space.
+    // The shorter, finer cuts fade first when zooming away.
+    float nearCut=1.-smoothstep(.031,.108,pitch);
+    vec3 seam=vec3(4.6*r.x,2.16*r.y,4.48*r.z)+vec3(.46*bed,.68*wash,.46*bend);
+    float flake=crystal(seam,5.*pitch);
+    float seamValue=flake+.42*cut+.23*fibre-.062;
+    float width=.027+min(.092,pitch*1.86);
+    float mask=smoothstep(-.075,.18,bed+.62*split-.17*wash);
+    float lip=1.-smoothstep(.004,width,abs(seamValue+.098));
+    float groove=1.-smoothstep(.006,width*1.19,abs(seamValue));
+    float broken=mask*smoothstep(-.07,.17,.72*tint-.74*fleck+.47*fibre+.45*tooth);
+    float line=broken*(.071*lip-.136*groove);
+    float dryEdge=1.-smoothstep(.018,.063,pitch);
+    if(dryEdge>.001) {
+      vec3 crossgrain=vec3(12.8*s.x,7.1*s.y,10.24*s.z)+vec3(.71*flake,.4*fibre,.56*bed);
+      float nib=crystal(crossgrain,13.*pitch);
+      float ridge=nib+.33*fleck+.33*split;
+      float taper=smoothstep(-.02,.31,-.85*flake+.56*fibre+.59*tooth-.37*chip);
+      float cutWidth=.035+min(.115,3.45*pitch);
+      float core=1.-smoothstep(.006,cutWidth,abs(ridge-.117));
+      float sliver=1.-smoothstep(.004,.80*cutWidth,abs(ridge+.024));
+      float stipple=smoothstep(.135,.36,chip+.38*nib)*smoothstep(.03,.24,tooth-.3*cut);
+      line+=dryEdge*(.076*nib+taper*(.087*sliver-.15*core)-.091*stipple);
+    }
+    ink+=nearCut*(line+.06*flake+.019*cut+.039*split);
+    colour+=nearCut*vec3(.72,.29,-.31)*(.041*broken*lip+.019*flake);
+  }
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.48*small);
   return max(vec3(0.),c+pressure*(ink+colour));
 }

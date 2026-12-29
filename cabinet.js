@@ -243,8 +243,8 @@ export function cabinet(canvas) {
   }
   return {
     show,
-    setPigment(enabled) {
-      state.infer = enabled;
+    setPigment(tone) {
+      state.tone = tone;
     },
     stop,
     reset,

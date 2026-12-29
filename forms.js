@@ -18,13 +18,13 @@ let viewer,
   pair = "side",
   turning = false;
 const tones = [...document.querySelectorAll("[data-tone]")];
-let infer = true;
+let tone = "new";
 for (const b of tones)
   b.onclick = () => {
-    infer = b.dataset.tone === "new";
+    tone = b.dataset.tone;
     for (const button of tones)
       button.setAttribute("aria-pressed", button === b);
-    viewer?.setPigment(infer);
+    viewer?.setPigment(tone);
     // Keep the current zoom and orbit; a preset would reset both.
     spin(false);
   };
@@ -119,7 +119,7 @@ async function display() {
   delete canvas.dataset.loaded;
   try {
     viewer ??= cabinet(canvas);
-    viewer.setPigment(infer);
+    viewer.setPigment(tone);
     await viewer.show(item);
     if (token !== current) return;
     preset(face);

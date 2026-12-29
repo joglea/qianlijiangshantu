@@ -11,7 +11,9 @@ const browser = await chromium.launch({
   ],
 });
 const results = { cases: [], errors: [] },
-  root = "checks/v16/";
+  root = process.env.QIANLI_CHECK_DIR || "checks/v16/";
+const v17 = root === "checks/v17/";
+const peak = v17 ? "M-0807" : "M-0803";
 try {
   for (const [width, height] of [
     [1210, 860],
@@ -54,8 +56,8 @@ try {
         .raw()
         .toBuffer();
     };
-    await p.goto("http://127.0.0.1:4190/forms.html?angle=back#M-0803");
-    await p.waitForSelector('#solo[data-loaded="M-0803"]');
+    await p.goto("http://127.0.0.1:4190/forms.html?angle=back#" + peak);
+    await p.waitForSelector('#solo[data-loaded="' + peak + '"]');
     const d = (a, b) =>
       a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
     await shot();
@@ -70,11 +72,26 @@ try {
       const n = network.length;
       await click('[data-tone="old"]');
       const b = await shot();
+      let previous = b;
+      if (v17) {
+        await click('[data-tone="previous"]');
+        previous = await shot();
+      }
       await click('[data-tone="new"]');
       const c = await shot();
       const change = d(a, b),
         reset = d(a, c);
-      const record = { width, angle, change, reset, loads: network.length - n };
+      const record = {
+        width,
+        angle,
+        change,
+        lastChange: d(a, previous),
+        reset,
+        loads: network.length - n,
+      };
+      assert(
+        angle === "front" ? record.lastChange < 0.1 : record.lastChange > 0.4,
+      );
       results.cases.push(record);
       console.log(record);
       assert(change > 0.4 || angle === "front");

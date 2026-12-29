@@ -20,7 +20,7 @@
   letter-spacing: normal;
   font-size: 13px;
 }
-@media (max-width: 670px) {
+@media (max-width: 850px) {
   #toneHint {
     display: none;
   }
