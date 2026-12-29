@@ -3,9 +3,12 @@ import zipfile, json
 root=Path(__file__).resolve().parent
 def include():
     yield root/'近飞复查清单.csv'
-    for sub in ['v13','accept12']:
+    yield root/'LICENSE'
+    yield root/'.gitignore'
+    for sub in ['v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
-            if f.is_file() and f.suffix in ('.mjs','.json','.jpg','.html') and f.name not in ('stage.jpg','initial.jpg','grid.jpg','first-pass.json','small.jpg'):
+            if sub=='v14' and f.name in ('storage.json','storage.py','清理建议.md','probe.mjs','test.jpg','start.jpg','check-delta.jpg','skyview.jpg','overview-test.jpg','fly-look.jpg','falls.jpg','last.jpg'):continue
+            if f.is_file() and f.suffix in ('.mjs','.json','.jpg','.html','.py') and f.name not in ('stage.jpg','initial.jpg','grid.jpg','first-pass.json','small.jpg'):
                 yield f
     for sub in ('','before','after'):
         for suffix in ('*.json','*.jpg'):
@@ -69,6 +72,8 @@ def write():
         assert z.testzip() is None
         assert len(z.namelist())==len(files)
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ['inspection','heights','models','water/data','runs','after/slopes','after-rapid']:
+            assert json.loads(z.read('checks/v14/'+name+'.json'))['passed'],name
         for name in ['inspection','audit','clearance','runs','relief','after/record','turn','gestures','motion-test']:
             assert json.loads(z.read('checks/v13/'+name+'.json'))['passed'],name
         for key in ['audit','gestures','proof','seams','before/record','after/record','inspection','clearance','turn']:

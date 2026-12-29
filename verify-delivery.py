@@ -68,6 +68,16 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     for path in ['v12-notes.md','main.js','atlas.js','renderer.js','cabinet.js','movement.glsl','motion.js','craft-worker.js','filaments.js','closeup.js','close-index.py','close-index.json','seams.py','turn12.mjs','audit12.mjs','detail12.mjs','proof12.mjs','checks/v12/proof.json','checks/v12/close.jpg','checks/v12/slopes.jpg','checks/v12/timber.jpg','checks/v12/leaf.jpg','checks/v12/source.jpg','checks/v12/angles.jpg','source12.mjs','angles12.mjs']:
         assert dev.read(path)==Path(path).read_bytes()
     import gzip
+    build14=json.loads(dev.read('checks/v14/inspection.json'))
+    assert build14['passed'] and build14['frontSame']==128
+    extra=json.loads(dev.read('reverse14.json'))
+    assert len(extra)==128
+    for key,row in extra.items():
+        path='relief/'+key+'.gsz'
+        src=site.read(path)
+        assert len(gzip.decompress(src))==16*row['count'] and src==dev.read('public/'+path)
+    for path in ['main.js','atlas.js','renderer.js','motion.js','movement.glsl','pigment.glsl','closeup.js','cabinet.js','reverse14.py','falls.json','v14-notes.md','checks/v14/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes()
     for name in ['inspection','audit','runs','relief','gestures','turn','after/record','motion-test','clearance']:
         path='checks/v13/'+name+'.json'
         assert dev.read(path)==Path(path).read_bytes() and json.loads(dev.read(path))['passed'],name
@@ -150,6 +160,6 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     assert json.loads(dev.read('checks/package.json.txt'))['sha256']==digest(web)
     counts=Counter(o['type'] for o in singles.values())
 stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
-report={'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
+report={'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)
