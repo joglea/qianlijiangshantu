@@ -22,7 +22,8 @@ const p = await b.newPage({
   reducedMotion: "reduce",
 });
 const report = { items: {}, errors: [] };
-const keys = [
+const targets = process.env.QIANLI_TARGETS?.split(",");
+const keys = targets || [
   "M-0803",
   "M-0801",
   "M-0206",
@@ -67,12 +68,20 @@ try {
     });
     const rec = (report.items[id] = {});
     await frame(4);
-    for (const angle of [
+    for (const angle of process.env.QIANLI_ANGLES?.split(",") || [
       "front",
       "back",
       "brush",
       "macro",
-      ...(keys.includes(id) ? ["side", "foot", "oblique", "above"] : []),
+      ...(keys.includes(id)
+        ? [
+            "side",
+            "foot",
+            "oblique",
+            "above",
+            ...(targets ? ["left", "low", "crest"] : []),
+          ]
+        : []),
     ]) {
       await p.evaluate((angle) => {
         const a = angle === "macro" ? "brush" : angle;

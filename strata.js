@@ -1,9 +1,11 @@
 import * as T from "three";
 import peaks from "./peaks.json";
+import { foothills } from "./foothills";
 
 const codes = Object.keys(peaks).sort();
 export const profileIndex = new Map(codes.map((code, i) => [code, i]));
 export const profileTextures = {
+  slopeBands: { value: foothills(codes) },
   sections16: { value: null },
   pigments16: { value: null },
 };

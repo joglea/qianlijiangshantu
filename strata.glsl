@@ -3,6 +3,35 @@
 uniform highp sampler2D sections16;
 uniform highp sampler2DArray pigments16;
 uniform bool infer16;
+uniform bool infer17;
+uniform highp sampler2D slopeBands;
+
+vec3 temperFoot(int layer,vec3 base,vec3 colour,float t,float lift,float turn,
+                float undulation,float run,float gain,float stone,float clay){
+  vec4 top=texelFetch(slopeBands,ivec2(0,layer),0);
+  if(top.w==0.)return base;
+  vec4 middle=texelFetch(slopeBands,ivec2(1,layer),0);
+  vec4 foot=texelFetch(slopeBands,ivec2(2,layer),0);
+  // Vary the boundary with local run, shoulder pressure and small folds.
+  // There is no single horizontal waterline or illumination dependency.
+  float bed=t+turn*(.076*(run-t)-.05*lift+.034*undulation);
+  float low=smoothstep(.45,.87,bed);
+  vec3 adj=mix(mix(top.xyz,middle.xyz,smoothstep(.13,.52,bed)),foot.xyz,low);
+  float warmth=top.w*clay*(1.-smoothstep(.46,.88,bed));
+  float body=gain*stone;
+  base=mix(base,colour,body*warmth*.53);
+  // Retain both tails of the palette. Changing only the mean would
+  // replace the darkest azurite ribs and dry ochre edges with grey.
+  float density=dot(base,vec3(.26,.6,.14));
+  float difference=base.b-base.r;
+  adj.y+=middle.w*clamp(difference*255.,-58.,56.);
+  adj.x+=foot.w*clamp((density-.41)*255.,-45.,45.);
+  adj.z+=middle.w*.52*clamp((base.g-.5*(base.r+base.b)-.095)*255.,-20.,20.);
+  float halfDiff=.5*adj.y;
+  float neutral=adj.x+.06*adj.y-.6*adj.z;
+  vec3 delta=vec3(neutral-halfDiff,neutral+adj.z,neutral+halfDiff)/255.;
+  return clamp(base+body*delta,0.,1.);
+}
 vec3 applyStrata(int layer, vec3 p, inout vec4 rgba, bool surface) {
   vec4 bounds=texelFetch(sections16,ivec2(0,layer),0);
   float u=clamp((p.x-bounds.x)*bounds.y,0.,1.);
@@ -37,6 +66,8 @@ vec3 applyStrata(int layer, vec3 p, inout vec4 rgba, bool surface) {
   float soft=smoothstep(.065,.245,dot(colour,vec3(.26,.60,.14)));
   float amount=gain*(.696*mineral+.081)*(.07+.93*stone)*(.54+.46*soft);
   if(surface) rgba.rgb=mix(rgba.rgb,colour,amount);
+  if(surface && infer17)
+    rgba.rgb=temperFoot(layer,rgba.rgb,colour,t,lift,turn,undulation,run,gain,stone,clay);
   // Only a shallow relief is inferred, returning to zero at crest and foot.
   // The original flight envelope and registered front are retained.
   return vec3(0.,.28,-.49)*gain*turn*lift*clamp(bounds.z*.008,.25,1.);
