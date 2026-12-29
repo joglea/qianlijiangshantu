@@ -5,6 +5,7 @@ import { hasDetail } from "./closeup";
 import { ends } from "./rock-grain";
 import villages from "./catalog.json";
 import peaks from "./peaks.json";
+import relief from "./reverse14.json";
 import probes from "./peak-probes.json";
 import gorges from "./gorges.json";
 import studyBounds from "./study-bounds.json";
@@ -82,14 +83,21 @@ export async function read(key, x, range = null) {
   const face = key.startsWith("face") ? peaks[key.slice(4)] : null;
   if (face) range = { offset: 0, count: face.front };
   const shore = key.startsWith("shore");
-  let data = shore
+  const back = relief[key] && (!range || range.crest);
+  const usual = shore
     ? replaceBank(
         ...(await Promise.all([
           decompress("near" + key.slice(5) + ".gsp"),
           decompress(key + ".gsz"),
         ])),
       )
-    : await decompress((face?.key ?? key) + ".gsp");
+    : decompress((face?.key ?? key) + ".gsp");
+  let [data, accents] = await Promise.all([
+    usual,
+    back ? decompress("../relief/" + key + ".gsz") : null,
+  ]);
+  if (accents && data.byteLength !== peaks[key.slice(4)].count * 16)
+    throw Error("Base relief size " + key);
   if (key === "shore34")
     data = replaceBank(data, await decompress("ledge34.gsz"));
   if (!range && terraces[key])
@@ -105,9 +113,21 @@ export async function read(key, x, range = null) {
     for (let i = 0; i < n; i++)
       bytes[i * 16 + k] = data[k * stride + offset + i];
   const packed =
-    !range && /^(peak|rock)\d+$/.test(key)
+    (!range || range.crest) && /^(peak|rock)\d+$/.test(key)
       ? ends(bytes, n)
       : { bytes, total: n };
+  const baseEnd = packed.total;
+  if (accents) {
+    if (accents.byteLength !== relief[key].count * 16)
+      throw Error("Relief size " + key);
+    const extended = new Uint8Array(
+      Math.ceil((baseEnd + relief[key].count) / 2048) * 32768,
+    );
+    extended.set(packed.bytes.subarray(0, baseEnd * 16));
+    extended.set(accents, baseEnd * 16);
+    packed.bytes = extended;
+    packed.total = baseEnd + relief[key].count;
+  }
   const src = new PackedSplats({
     packedArray: new Uint32Array(packed.bytes.buffer),
     numSplats: packed.total,
@@ -124,7 +144,12 @@ export async function read(key, x, range = null) {
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
-  if (packed.total > n) mesh.userData.rockStart = n;
+  if (baseEnd > n) mesh.userData.rockStart = n;
+  if (accents) {
+    mesh.userData.rockBed = baseEnd;
+    mesh.userData.grove = baseEnd + relief[key].rock;
+    mesh.userData.treeCount = relief[key].trees;
+  }
   if (hasDetail(key)) mesh.userData.strokes = bytes;
   mesh.userData.motionOffset = offset;
   if (range?.crest) {
@@ -145,9 +170,12 @@ export class Atlas {
     this.live = new Map();
     this.queue = new Map();
     this.keys = new Set();
+    this.predicted = new Map();
+    this.prepared = 0;
+    this.lastForecast = -Infinity;
     this.ground = null;
   }
-  fetch(k, x) {
+  fetch(k, x, speculative = false) {
     if (this.live.has(k)) {
       this.live.get(k).used = performance.now();
       return Promise.resolve();
@@ -160,7 +188,7 @@ export class Atlas {
       })
       .catch((e) => {
         this.queue.delete(k);
-        this.problem(e);
+        if (!speculative) this.problem(e);
         throw e;
       });
     this.queue.set(k, promise);
@@ -244,6 +272,10 @@ export class Atlas {
     const eyeY = s.target.y + Math.sin(s.tilt) * s.radius;
     const visiblePeaks = [];
     const approach = free && !flat && !s.canonical && !s.objectKey;
+    // Ahead-of-camera GPU work must not change the visible set's ranking.
+    const retained = (k) =>
+      this.keys.has(k) &&
+      (!s.flight || !this.requested || this.requested.has(k));
     // During orbit the pivot and sight line, not the dolly distance, define
     // the inspection subject. Flight follows the moving eye instead.
     const anchored = free && !flat && !s.canonical && (!s.flight || s.anchored);
@@ -300,7 +332,7 @@ export class Atlas {
         const [cx, cy, cz] = peak.crest;
         const focusGap = Math.hypot(cx - x, cy - s.target.y, cz - s.target.z);
         if (focusGap < 2) priority = -100 + focusGap;
-        else if (!anchored && this.keys.has(peak.key)) priority -= 9;
+        else if (!anchored && retained(peak.key)) priority -= 9;
       }
       visiblePeaks.push({ peak, dist, preferred, priority });
     }
@@ -337,7 +369,7 @@ export class Atlas {
           (free
             ? anchored
               ? 156
-              : approach && this.keys.has(peak.key)
+              : approach && retained(peak.key)
                 ? 165
                 : 133
             : Math.min(260, half + 0.3 * s.span)) &&
@@ -428,12 +460,147 @@ export class Atlas {
       )
         request.set("far" + id, t.x);
     }
+    // The overview and the upper part of a flight share the registered
+    // far-field Gaussians. Keep one representation of each section.
+    if (s.overview || (s.flight && eyeY > 345)) {
+      for (const t of order) {
+        const id = pad(t.i);
+        if (!request.has("near" + id) && !request.has("shore" + id))
+          request.set("far" + id, t.x);
+      }
+    }
     return request;
   }
   async prepare(plan) {
     await Promise.all([...plan].map(([k, x]) => this.fetch(k, x)));
   }
-  sync(plan) {
+  // Look ahead in world units along the direction of travel (including
+  // strafing and reverse). Never advance the camera or change the current
+  // scene's level of detail merely to warm the cache.
+  anticipate(s, aspect, velocity) {
+    const now = performance.now();
+    if (!s.flight || s.canonical || (s.objectKey && velocity.lengthSq() < 49)) {
+      this.predicted.clear();
+      this.onDeck = [];
+      this.lastForecast = -Infinity;
+      return;
+    }
+    const speed = velocity.length();
+    const moving = speed > 7;
+    if (
+      now - this.lastForecast > 95 ||
+      moving !== this.predictMoving ||
+      (moving && this.lastVelocity?.dot(velocity) < 0)
+    ) {
+      this.lastForecast = now;
+      this.predictMoving = moving;
+      this.lastVelocity = velocity.clone();
+      const small = innerWidth < 700;
+      const budget = small ? 1650000 : 3320000;
+      const old = this.closeTo;
+      const goals = new Map();
+      const queueForDisplay = new Map();
+      const add = (k, x, score, count) => {
+        if (this.requested.has(k)) return;
+        if (!goals.has(k) || goals.get(k).score > score)
+          goals.set(k, { x, score, count });
+      };
+      const steps = moving ? [0.16, 0.39, 0.68, 0.93, 1.24, 1.6, 1.94] : [0];
+      this.warmNear = new Set();
+      for (const t of steps) {
+        const target = s.target.clone().addScaledVector(velocity, t);
+        const d = Math.cos(s.tilt) * s.radius;
+        const eyeX = target.x + d * Math.sin(s.yaw),
+          eyeZ = target.z + d * Math.cos(s.yaw);
+        const eyeRise = s.radius * Math.sin(s.tilt);
+        target.y = Math.max(target.y, this.height(eyeX, eyeZ) + 3.6 - eyeRise);
+        const eyeY = target.y + eyeRise;
+        // Include ridges just beyond the priority threshold. A competing
+        // hill can vacate the visible budget before the next sample.
+        for (const hill of summits) {
+          const [x, y, z] = hill.center,
+            [w, h, l] = hill.size;
+          const gap = (a, b, c) =>
+            Math.hypot(
+              Math.max(0, Math.abs(a - x) - 0.5 * w),
+              Math.max(0, Math.abs(b - y) - 0.5 * h),
+              Math.max(0, Math.abs(c - z) - 0.5 * l),
+            );
+          const dist = Math.min(
+            gap(eyeX, eyeY, eyeZ),
+            gap(target.x, target.y, target.z),
+          );
+          if (!s.objectKey && !moving && dist < 247)
+            this.warmNear.add(hill.key);
+          if (!s.objectKey && dist < (moving ? 190 : 247)) {
+            const time = t * 430 + dist + Math.max(0, dist - 145);
+            queueForDisplay.set(
+              hill.key,
+              Math.min(time, queueForDisplay.get(hill.key) ?? Infinity),
+            );
+          }
+          if (dist < (moving ? 158 : small ? 325 : 530))
+            add(hill.key, hill.origin, t * 160 + dist + 52, hill.count);
+        }
+        if (!moving) continue;
+        const future = this.plan(
+          { ...s, objectKey: undefined, anchored: false, target },
+          aspect,
+          true,
+          false,
+        );
+        for (const [key, x] of future) {
+          if (key.startsWith("peak") && t <= 0.93)
+            queueForDisplay.set(
+              key,
+              Math.min(t * 270, queueForDisplay.get(key) ?? Infinity),
+            );
+          if (key.startsWith("peak"))
+            add(key, x, t * 160, peaks[key.slice(4)].count);
+          else if (/^(shore|near|rock)\d+$/.test(key))
+            add(key, x, t * 160 + 182, 270000);
+          else if (/^(pen|bud|detail)/.test(key))
+            add(key, x, t * 160 + 335, 125000);
+        }
+      }
+      this.closeTo = old;
+      this.onDeck = [...queueForDisplay]
+        .sort((a, b) => a[1] - b[1])
+        .map(([key]) => key);
+      this.predicted.clear();
+      let count = 0;
+      for (const [key, row] of [...goals].sort(
+        (a, b) => a[1].score - b[1].score,
+      )) {
+        if (
+          count + row.count > budget ||
+          this.predicted.size >= (small ? 6 : 13)
+        )
+          continue;
+        count += row.count;
+        this.predicted.set(key, row.x);
+      }
+    }
+    let started = 0;
+    for (const [k, x] of this.predicted) {
+      if (this.live.has(k)) {
+        this.live.get(k).used = now;
+        continue;
+      }
+      if (
+        this.queue.has(k) ||
+        this.queue.size >= (innerWidth < 700 ? 5 : 10) ||
+        started >= 5
+      )
+        continue;
+      started++;
+      this.prepared++;
+      // Failed speculative requests are retried normally on demand.
+      this.fetch(k, x, true).catch(() => this.predicted.delete(k));
+    }
+  }
+  sync(plan, flying = false) {
+    this.requested = plan;
     const active = new Set(plan.keys());
     // Prioritise heavy upgrades while the previous representation is still
     // drawn. A just-requested key is not yet an active GPU model.
@@ -463,7 +630,24 @@ export class Atlas {
                       : null;
         if (fallback && this.live.has(fallback) && !active.has(alt))
           active.add(fallback);
-        if (this.queue.size < 6) this.fetch(k, x).catch(() => {});
+        if (this.queue.size < (this.predicted.size ? 13 : 6))
+          this.fetch(k, x).catch(() => {});
+      }
+    }
+    // Move the nearest predicted full surfaces through Spark's sort before
+    // the usual visibility threshold. Never draw both levels of one hill.
+    if (flying) {
+      let reserve = innerWidth < 700 ? 680000 : 1410000;
+      for (const k of this.onDeck || []) {
+        if (!this.predictMoving && !this.warmNear?.has(k)) continue;
+        if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;
+        const low = otherLevel(k);
+        const n = peaks[k.slice(4)].count;
+        if (!plan.has(low) || n > reserve) continue;
+        reserve -= n;
+        active.delete(low);
+        active.delete("face" + k.slice(4));
+        active.add(k);
       }
     }
     let count = 0;

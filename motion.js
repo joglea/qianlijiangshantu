@@ -1,5 +1,6 @@
 import * as T from "three";
 import marks from "./motion.json";
+import falls from "./falls.json";
 import movement from "./movement.glsl?raw";
 // Spark reorders the draw indices. Use the original accumulator address of
 // each splat before projection. Each 64-splat block stores a short run table.
@@ -27,7 +28,20 @@ export function animate(spark, mat, clock) {
     version = -3,
     revision = 0;
   const phase = { value: 0 };
+  const fallsByKey = new Map(),
+    limits = [];
+  for (const [key, rows] of Object.entries(falls)) {
+    fallsByKey.set(
+      key,
+      rows.map(([start, end, id, top, bottom]) => {
+        const actor = 65000 + limits.length;
+        limits.push(new T.Vector2(top, bottom));
+        return [start, end, actor];
+      }),
+    );
+  }
   Object.assign(mat.uniforms, {
+    fallBounds: { value: limits },
     motionMap: { value: index },
     actorTable: { value: attributes },
     movementGain: phase,
@@ -42,6 +56,11 @@ export function animate(spark, mat, clock) {
       `
    vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
    uint actor=motionId(splatIndex);
+   uint materialId=actor&65535u;
+   if(materialId==65531u || materialId==65532u){
+     if(reverseGain<.001)return;
+     rgba.a*=reverseGain;
+   }
    bool endStroke=(actor&524288u)!=0u;
    bool splitBody=(actor&1048576u)!=0u;
    if(endStroke && (detailPixels<=0. || -viewCenter.z>1200.))return;
@@ -57,7 +76,13 @@ export function animate(spark, mat, clock) {
       }
       refined=(actor&65536u)!=0u;
       actor=actor&65535u;
-      if(movementGain>.001 && actor!=0u && actor<65533u){
+      if(actor>=65000u && actor<65011u && movementGain>.001){
+        vec3 delta=fallDrift(originalWP,actor-65000u,voyage,rgba);
+        viewCenter+=mat3(viewMatrix)*delta;
+      }else if(actor==65532u && movementGain>.001){
+        float sway=.019*sin(.08*originalWP.x+.15*originalWP.y+1.04719755*voyage);
+        viewCenter+=mat3(viewMatrix)*vec3(sway,.0,.25*sway);
+      }else if(movementGain>.001 && actor!=0u && actor<65000u){
          vec3 shift=drift3D(originalWP,actor,voyage);
          viewCenter+=mat3(viewMatrix)*shift*movementGain;
       }
@@ -90,7 +115,9 @@ export function animate(spark, mat, clock) {
     batch = 0;
     for (const { node, base, count } of display.mapping) {
       const key = node.name;
-      const spans = marks.ranges[key];
+      const spans = fallsByKey.has(key)
+        ? [...(marks.ranges[key] || []), ...fallsByKey.get(key)]
+        : marks.ranges[key];
       const water = /^(near|far|shore|flank)\d+$/.test(key);
       // Reserve a non-actor value for shared reverse terrain. The same
       // accumulator lookup already distinguishes the shore and water.
@@ -113,6 +140,10 @@ export function animate(spark, mat, clock) {
       const offset = node.userData.motionOffset || 0;
       const limits = new Set([0, count]);
       if (node.userData.rockStart) limits.add(node.userData.rockStart);
+      if (node.userData.rockBed) {
+        limits.add(node.userData.rockBed);
+        limits.add(node.userData.grove);
+      }
       if (selected)
         for (const mark of [target.itemStart, target.itemEnd])
           if (mark > offset && mark < offset + count) limits.add(mark - offset);
@@ -139,6 +170,8 @@ export function animate(spark, mat, clock) {
         if (key.startsWith("join")) id += 262144;
         if (node.userData.rockStart)
           id += lo >= node.userData.rockStart ? 524288 : 1048576;
+        if (lo >= node.userData.rockBed)
+          id = lo >= node.userData.grove ? 65532 : 65531;
         if (
           (selected &&
             lo + offset >= target.itemStart &&

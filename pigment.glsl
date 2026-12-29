@@ -5,6 +5,7 @@ flat in vec4 brushWeights;
 uniform sampler2D paperNoise;
 uniform float voyage;
 uniform float detailPixels;
+uniform float reverseGain;
 float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
 // A broken colour field evaluated in the actual splat tangent plane.
  // Three crossing axes keep one-dimensional streaks off edge-on rock.
@@ -79,6 +80,29 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     grain+=nearRock*(.086*fault+.045*facet+.084*crumb+(.085*lip-.153*notch)*rim);
   }
   float granite=dry+grain;
+  // Bind an intersecting set of short, chipped washes to 3D rock. Avoid
+  // pulling the same streak down the entire height of a steep surface.
+  float nearFace=reverseGain*(1.-smoothstep(.045,.22,pitch));
+  if(nearFace>.001){
+    vec2 bed=vec2(.68*p.x+.72*p.z,.82*p.y-.41*p.x+.32*p.z);
+    vec2 transverse=vec2(.77*p.z-.51*p.x+.23*p.y,.66*p.x+.64*p.y-.42*p.z);
+    float wash2=moss(bed*vec2(.62,1.93)+vec2(.35*bend,.41*fold));
+    float cleft=moss(transverse*vec2(1.64,2.56)+.49*wash2)+.46*wash2;
+    float scaleInk=1.-smoothstep(.016,.071,pitch);
+    float lapis=moss(bed*vec2(4.36,7.53)+.51*cleft)+.57*moss(7.91*transverse-.63*wash2);
+    float dark=smoothstep(.21,.51,cleft)*smoothstep(-.26,.4,fold+.25*grit);
+    float pale=smoothstep(.15,.45,lapis)*smoothstep(-.23,.31,cleft);
+    float chipInk=0.;
+    if(scaleInk>.001) {
+      vec2 quartz=vec2(.62*p.x-.32*p.y+.76*p.z, .83*p.y+.41*p.z-.39*p.x);
+      float grit2=moss(18.62*quartz+vec2(.34*wash2,.38*lapis))+.56*moss(23.1*transverse+.35*cleft);
+      float edge=1.-smoothstep(.018,.12,abs(lapis+.21*grit2-.105));
+      float fillet=smoothstep(-.06,.43,cleft+.41*wash2);
+      chipInk=scaleInk*(.083*lapis+.044*pale-.107*edge*fillet+
+        (1.-smoothstep(.008,.033,pitch))*.092*grit2);
+    }
+    granite=mix(granite,.885*granite+.079*wash2+.062*cleft-.087*dark+chipInk,nearFace);
+  }
   float pressure=smoothstep(.066,.31,c.g);
   vec3 glaze=vec3(-.011,.006,.018)*mid*grit;
   return max(vec3(0.),c+(granite+glaze)*(.46+.54*pressure)*(1.-small*.64));

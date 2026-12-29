@@ -1,6 +1,29 @@
 uniform highp usampler2D motionMap;
 uniform highp sampler2D actorTable;
 uniform float movementGain;
+uniform vec2 fallBounds[11];
+// The original waterfall follows h = H*t^1.5. Invert that curve to
+// advect the broken highlights down the existing strands. Keep the lip
+// anchored and animate the foam separately at the actual foot.
+vec3 fallDrift(vec3 p,uint slot,float clock,inout vec4 rgba){
+ vec2 bounds=fallBounds[int(slot)];
+ float h=max(1.,bounds.x-bounds.y);
+ float t=pow(clamp((bounds.x-p.y)/h,0.,1.),.666667);
+ float lane=sin(p.x*2.54+float(slot))+.41*sin(.67*p.x+1.66*p.z);
+ float cycle=clock*(6.28318530718/30.);
+ float flow=6.2831853*t*(3.5+.094*h)+.72*lane-41.*cycle;
+ float thread=sin(flow)+.58*sin(flow*1.72+lane+40.52*cycle);
+ float bed=1.-smoothstep(.42,1.48,p.y-bounds.y);
+ float envelope=smoothstep(.0,.15,t)*(1.-smoothstep(.88,1.,t));
+ float splash=sin(53.*cycle+p.x*5.3-p.z*3.4);
+ float glint=smoothstep(.43,1.42,thread);
+ rgba.rgb+=vec3(.089,.103,.12)*((glint-.25)*envelope+.46*bed*splash);
+ float gap=smoothstep(-.32,.76,lane+.24*sin(5.7*p.x));
+ rgba.a*=clamp(.91+.22*thread*envelope+.23*splash*bed-.31*gap*envelope,.36,1.14);
+ rgba.a=min(1.,rgba.a);
+ return envelope*vec3(.031*sin(flow+lane),-.109*thread,.061*sin(flow))+
+   bed*vec3(.083*cos(53.*cycle+lane),.22*splash,.12*sin(37.*cycle+p.z));
+}
 uint motionId(uint k){
  uint page=k>>6u, pos=(k&63u)+1u;
  uvec4 marks=texelFetch(motionMap,ivec2(page&1023u,page>>10u),0);

@@ -40,6 +40,8 @@ function preset(direction) {
       crest: "墨线沿峰顶和支脊转折",
       brush: "顺坡皴擦，石青与石绿叠染",
       foot: "坡脚灌丛与点苔 · 推演",
+      back: "背坡设色 · 推演补树 " + canvas.dataset.trees + " 棵",
+      side: "侧坡岩台与疏林 · 推演",
     };
     $("studyText").textContent = note[direction] || "";
     const url = new URL(location.href);
@@ -105,7 +107,7 @@ async function display() {
     if (token !== current) return;
     preset(face);
     $("count").textContent =
-      Number(canvas.dataset.count).toLocaleString("zh-CN") + " 个高斯";
+      Number(canvas.dataset.count).toLocaleString("zh-CN") + " 个基础高斯";
     canvas.style.visibility = "visible";
     $("state").hidden = true;
   } catch (err) {

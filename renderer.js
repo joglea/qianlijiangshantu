@@ -2,7 +2,7 @@ import * as T from "three";
 import { SparkRenderer } from "@sparkjsdev/spark";
 import silk from "./silk.glsl?raw";
 import pigment from "./pigment.glsl?raw";
-import { eye } from "./timeline";
+import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { animate } from "./motion";
 export function makeRenderer(canvas) {
@@ -31,6 +31,16 @@ export function makeRenderer(canvas) {
   scene.add(spark);
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
+  overviewCam.aspect = 13562 / 580;
+  eye(overviewCam, {
+    target: bank(7463, 290, 85),
+    span: 580,
+    yaw: 0,
+    tilt: pitch,
+    radius: 2500,
+  });
   const u = {
     pixel: { value: new T.Vector2() },
     sceneInk: { value: layer.texture },
@@ -87,6 +97,8 @@ export function makeRenderer(canvas) {
     guardDepth: { value: 0 },
     guardCore: { value: 0.64 },
     sceneBlend: { value: 1 },
+    reverseGain: { value: 0 },
+    altitude: { value: 0 },
     banks: { value: 0 },
     depthWash: { value: 0 },
     inspectScale: { value: 0 },
@@ -102,15 +114,28 @@ export function makeRenderer(canvas) {
   mat.vertexShader = mat.vertexShader
     .replace(
       "void main() {",
-      "out vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend;\nvoid main() {",
+      "out vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
       `
    vec3 wp=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
+   bool stone=actor==65534u || actor==65535u || actor==65531u || (actor==1u && wp.y>9.);
+   float density14=detailPixels/max(.15,-viewCenter.z);
+   float macroInk=stone?reverseGain*smoothstep(3.,22.,density14):0.;
+   if(macroInk>.001){
+     // Trim only anomalously long, fully resolved strokes. Never
+     // collapse the third axis or reduce the registered front view.
+     float ratio=scales.x/max(.01,scales.y);
+     float trim=macroInk*smoothstep(2.7,7.8,ratio)*smoothstep(.44,1.57,scales.x);
+     scales.x*=1.-.37*trim;
+     scales.z*=1.+.16*trim;
+     rgba.a=min(1.,rgba.a*(1.+.18*trim));
+   }
    if(detailPixels>0. && (actor==65534u || actor==65535u)) {
      float density=detailPixels/max(.1,-viewCenter.z);
      float resolve=smoothstep(3.5,17.,density)*(1.-smoothstep(590.,1180.,-viewCenter.z));
+     if(isOrthographic) resolve=0.;
      if(endStroke){
        rgba.a*=resolve;
        if(rgba.a<.002)return;
@@ -125,7 +150,7 @@ export function makeRenderer(canvas) {
       // world-fixed and fades smoothly as the eye enters the mist.
       float clear=smoothstep(78.,218.,-viewCenter.z);
       float horizon=smoothstep(72.,412.,-viewCenter.z-distVeil+216.);
-      rgba.a*=clear*(.36+.64*horizon)*(.16+.59*depthWash);
+      rgba.a*=clear*(.36+.64*horizon)*(.16+.59*depthWash)*(1.-altitude);
    }
    float spray=sin(.087*wp.x+.48*wp.z+1.466077*voyage)+sin(.12*wp.x+.17*wp.z-.837758*voyage);
    float wet=(1.-smoothstep(.2,1.7,abs(wp.y)))*smoothstep(-420.,-180.,wp.z)*(actor==65534u?0.:1.);
@@ -193,11 +218,11 @@ export function makeRenderer(canvas) {
    float highHaze=smoothstep(660.,1190.,wp.z);
    float tail=(1.-smoothstep(-458.,-186.,wp.z));
    float waterLine=max(highHaze,tail)*(1.-smoothstep(2.,19.,abs(wp.y)));
-   float endView=smoothstep(distVeil+285.,distVeil+866.,-viewCenter.z);
+   float endView=smoothstep(distVeil+285.,distVeil+866.,-viewCenter.z)*(1.-altitude);
    rgba.a*=1.-max(shoreline,art*away*max(waterLine,endView));
    rgba.rgb=mix(rgba.rgb,vec3(.727,.633,.435),art*away*max(waterLine,endView)*.75);
    veil=max(veil,away*smoothstep(distVeil+95.,distVeil+864.,-viewCenter.z)*.82);
-   rgba.rgb=mix(rgba.rgb,vec3(.674,.61,.469),min(.95,veil*.88)*art);
+   rgba.rgb=mix(rgba.rgb,vec3(.674,.61,.469),min(.95,veil*.88)*art*(1.-altitude));
    if(depthWash>.001 && !vapor){
       float depth=-viewCenter.z-distVeil;
       float river=sin(wp.x*.018+wp.z*.009+1.6*sin(wp.z*.025));
@@ -265,11 +290,20 @@ export function makeRenderer(canvas) {
     // Recover the conditional surface position from cross-covariance.
     vec2 bp=mat2(d,-b,-b,a)*pixelOffset/max(det,.0000001);
     vec3 shift=cov3D*J*vec3(bp,0.)*(isOrthographic?1.:-1.);
+    if(macroInk>.001 && !isOrthographic){
+      // The conditional mean can run far down a grazing ray. Bound its
+      // depth derivative while preserving the projected x/y differential.
+      mat3 crossCov=cov3D*J;
+      vec2 slope=vec2(crossCov[0].z,crossCov[1].z)*mat2(d,-b,-b,a)/max(det,.0000001);
+      float gradient=length(slope*focal)/max(.001,-viewCenter.z);
+      float keep=inversesqrt(1.+.56*gradient*gradient);
+      shift-=(viewCenter/viewCenter.z)*shift.z*macroInk*(1.-keep);
+    }
     brushWorld=wp+transpose(mat3(viewMatrix))*shift;
     float fine=vapor?0.:art*(1.-smoothstep(220.,1380.,-viewCenter.z));
     float small=1.-smoothstep(.058,.26,min(scales.x,scales.y));
     // Close views of a solid mountain get a separate 3D pigment field.
-    float mountainInk=actor==65534u?1.:0.;
+    float mountainInk=actor==65534u || actor==65531u?1.:0.;
     // At a grazing angle the adjacent geological bed may cover the
     // rear shell. Give the bed the same locally resolved grain.
     if (mountainInk<.5 && (actor==1u || actor==65535u))
@@ -311,6 +345,9 @@ export function makeRenderer(canvas) {
   function setup(s, state) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
+    mat.uniforms.altitude.value = s.flight
+      ? T.MathUtils.smoothstep(camera.position.y, 290, 650)
+      : 0;
     if (state.meeting && !mat.uniforms.meeting.value) {
       const field = new T.DataTexture(
         state.meeting,
@@ -362,6 +399,13 @@ export function makeRenderer(canvas) {
     mat.uniforms.away.value = state.isolated
       ? 0
       : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
+    mat.uniforms.reverseGain.value =
+      state.flat ||
+      state.raw ||
+      s.canonical ||
+      (!state.isolated && s.mist === undefined)
+        ? 0
+        : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.035, 0.52);
     mat.uniforms.banks.value =
       state.raw || state.flat || state.isolated || s.canonical
         ? 0
@@ -383,6 +427,7 @@ export function makeRenderer(canvas) {
     mat.uniforms.depthWash.value =
       terrain && s.mist
         ? blend *
+          (1 - mat.uniforms.altitude.value) *
           (0.18 + 0.82 * mat.uniforms.away.value) *
           T.MathUtils.smoothstep(s.target.y, 6, 97)
         : 0;
@@ -408,11 +453,37 @@ export function makeRenderer(canvas) {
       state.flat || s.canonical || state.isolated ? 0 : state.moving ? 1 : 0;
     return camera;
   }
-  function draw(camera) {
+  function draw(camera, band = null) {
     r.setRenderTarget(layer);
     r.render(scene, camera);
     r.setRenderTarget(null);
     r.render(post, screen);
+    if (band) {
+      // Parallel orthographic cameras share the depth ordering.
+      const sx = layer.width / innerWidth,
+        sy = layer.height / innerHeight;
+      const w = Math.max(1, Math.round(band.width * sx)),
+        h = Math.max(1, Math.round(band.height * sy));
+      const old = spark.autoUpdate;
+      spark.autoUpdate = false;
+      overviewLayer.setSize(w, h);
+      r.setRenderTarget(overviewLayer);
+      r.render(scene, overviewCam);
+      spark.autoUpdate = old;
+      r.setRenderTarget(null);
+      const x = Math.round(band.left * sx),
+        y = Math.round((innerHeight - band.bottom) * sy);
+      u.sceneInk.value = overviewLayer.texture;
+      u.pixel.value.set(1 / w, 1 / h);
+      r.setViewport(x, y, w, h);
+      r.setScissor(x, y, w, h);
+      r.setScissorTest(true);
+      r.render(post, screen);
+      r.setScissorTest(false);
+      r.setViewport(0, 0, layer.width, layer.height);
+      u.sceneInk.value = layer.texture;
+      u.pixel.value.set(1 / layer.width, 1 / layer.height);
+    }
   }
   return {
     r,

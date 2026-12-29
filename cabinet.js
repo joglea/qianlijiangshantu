@@ -218,7 +218,9 @@ export function cabinet(canvas) {
     scene.add(m);
     if (base.crest) setView(chosen);
     canvas.dataset.item = o.id;
-    canvas.dataset.count = m.userData.size;
+    canvas.dataset.count = base.count;
+    canvas.dataset.extra = m.userData.size - base.count;
+    canvas.dataset.trees = m.userData.treeCount || 0;
     pose.radius = distanceFor(pose.span);
     scene.updateMatrixWorld(true);
     await spark.update({ scene, camera: setup(pose, state) });
