@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第十九版
+# 千里江山图 · 入画　第二十版
 
 ## 运行网页
 
@@ -11,6 +11,59 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第二十版　十一处飞瀑
+
+[双层瀑布](http://127.0.0.1:4190/?item=V-0501)和[亭下飞瀑](http://127.0.0.1:4190/?item=V-0402)可用 M 切换动态，F 飞入。移动端点开「近观」切换「风、水与人物动态」。系统偏好减少动态时初始关闭。原卷正面、单件静态图录和关闭动态时保持静态。主场景沿用同一条 30 秒时间轴，进入自由浏览后按实时钟循环。
+
+原画和原有瀑布模型提供水口与落点的参考。cascade20.py 逐股读取实际高斯，计算落差和位置。分段高度、岩台、水雾和池面范围依据原画推演。十一处共有 28 个末端落点和 18 处中段接水位置。cascade.js 在六个原始图块加载时追加 17,664 颗定向高斯，使用原图块的排序与绘制。原有 93,720 颗瀑布高斯的索引保留。没有新增帧循环、视频或精灵层。
+
+水纹用匀加速下落的时间计算相位，经过岩台后重新加速。每段沿用上一段的到达时刻。喷溅的水珠沿抛物线抬升回落，薄雾渐隐，破碎的涟漪由两组沿水面切向排列的高斯构成。参数是画面尺度下的艺术设定，未进行流体力学求解。远处的细小效果逐渐淡出。
+
+[离线验收报告](./checks/v20/验收报告.html)含原卷局部和两种状态的网页截图。报告中的三维链接使用本机 4188 端口，可用 npm run preview -- --port 4188 启动。下方自动测试则使用默认预览端口 4190。
+
+「千里江山图-第二十版-静态网页.zip」为独立部署包。工程增量包直接基于第十八版完整工程，已包含第十九版改动。解压一份第十八版完整工程后将第二十版增量解压覆盖到同一目录即可。无需改动历史压缩包。
+
+### 第二十版复验
+
+在完整本地项目目录安装依赖，运行 npm run build 和 npm run preview。测试期间保持 dist 不变。Python 检查使用 NumPy。水流分层检查用固定机位、固定时刻比较水流、飞溅、水雾和潭面波纹各自造成的变化。飞行测试请逐条单独运行。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v20/'
+$env:QIANLI_BASELINE = 'checks/v19/after/'
+node checks/v20/geometry.mjs
+node checks/v20/flow.mjs
+node checks/v20/mobile.mjs
+node checks/v14/water.mjs
+node checks/v14/rapid.mjs release http://127.0.0.1:4190/ --water
+foreach ($name in 'release-heavy','release2-heavy','new-pair','new2-pair') {
+    node checks/v14/rapid.mjs $name http://127.0.0.1:4190/ --water --stress
+}
+node checks/v14/rapid.mjs release-falls http://127.0.0.1:4190/ --water --stress --falls
+node checks/v18/records.mjs
+node checks/v18/fallback.mjs
+node checks/v16/field.mjs
+node checks/v15/nibs.mjs
+python checks/v14/models.py
+node checks/v17/targets.mjs after
+node checks/v15/texture.mjs
+node checks/v15/macro.mjs
+node clearance11.mjs
+node zoom-sweep.mjs after
+node gestures11.mjs
+node checks/v14/scan.mjs
+node checks/v14/runs.mjs
+node checks/v14/transitions.mjs
+node checks/v14/same.mjs
+node checks/v14/heights.mjs
+node check.mjs
+node checks/v20/report.mjs
+node checks/v20/offline.mjs
+```
+
+旧版对照数据随工程保留。重跑时将 QIANLI_REFERENCE_BUNDLE 指向第十九版网页包的解压目录，使用上述 rapid.mjs 命令，将 release 改为 before，new 改为 old。交替测试次序为 old-pair、new-pair、new2-pair、old2-pair，测新版前清除该变量。
+
+运行 python pack.py 打包并测试子目录部署。执行 python source_package.py --incremental 生成工程增量，再执行 python verify-delivery.py --incremental 核对基础包、工程改动、静态网页和独立模型。完整工程打包时去掉 --incremental。
 
 ## 第十九版　近看山石与高速飞行
 

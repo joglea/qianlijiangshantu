@@ -74,6 +74,19 @@ try {
     assert.deepEqual(prev.eye, await p.evaluate(() => window.review().eye));
     console.log(id, "detail", prev.detail);
   }
+  await p.goto(url + "?review&item=V-0501");
+  await p.waitForFunction(
+    () =>
+      window.review?.().subject === "V-0501" && !window.review().finePending,
+  );
+  const initial = await p.evaluate(() => window.review().motion);
+  if (!initial.gain) await p.keyboard.press("m");
+  await p.waitForFunction(
+    (t) => window.review().motion.gain > 0 && window.review().motion.time !== t,
+    initial.time,
+  );
+  await p.keyboard.press("m");
+  await p.waitForFunction(() => window.review().motion.gain === 0);
   await p.goto(url + "folio.html?objects&solo#H-0704-04");
   await p.waitForSelector('#solo[data-loaded="H-0704-04"]');
   await p.waitForFunction(

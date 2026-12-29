@@ -5,8 +5,8 @@ from hashlib import sha256
 import sys
 root=Path(__file__).resolve().parent
 prior=root/'千里江山图-第十八版-工程与原卷.zip'
-increment=root/'千里江山图-第十九版-工程增量.zip'
-full=root/'千里江山图-第十九版-工程与原卷.zip'
+increment=root/'千里江山图-第二十版-工程增量.zip'
+full=root/'千里江山图-第二十版-工程与原卷.zip'
 
 def fingerprint(path):
     with path.open('rb') as f:
@@ -41,8 +41,11 @@ def include():
     yield root/'近飞复查清单.csv'
     yield root/'LICENSE'
     yield root/'.gitignore'
-    for sub in ['v19','v18','v17','v16','v15','v14','v13','accept12']:
+    for sub in ['v20','v19','v18','v17','v16','v15','v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
+            if sub=='v20':
+                if f.relative_to(root/'checks'/sub).parts[0]=='v19-bundle':continue
+                if f.name.startswith(('trial','step','rim','test','compare-')):continue
             if sub=='v19':
                 if f.relative_to(root/'checks'/sub).parts[0] in ('taper','fibre','dry','mineral','v18-bundle','first-study','updated'):continue
                 if f.name.endswith('.tmp.mjs') or f.name.startswith(('compare-', 'noLip','noRings','noPigment','original','taper','fibre','dry','mineral')):continue
@@ -126,6 +129,8 @@ def write(delta=False):
         assert len(z.namelist())==len(files)
     with project_reader(f) as z:
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ['inspection','offline','geometry','flow','texture','macro','heights','models','water/data','runs','after/slopes','gestures','clearance','release-rapid','release-heavy-rapid','release2-heavy-rapid','release-falls-rapid']:
+            assert json.loads(z.read('checks/v20/'+name+'.json'))['passed'],name
         for name in ['inspection','offline','field','lines','fallback','nibs','texture','macro','heights','models','water/data','runs','after/slopes','repeat-rapid','repeat-heavy-rapid','after-rapid','after-heavy-rapid','gestures','clearance']:
             assert json.loads(z.read('checks/v19/'+name+'.json'))['passed'],name
         for name in ['inspection','offline','field','records','fallback','nibs','texture','macro','heights','models','water/data','runs','after/slopes','repeat-rapid','repeat-heavy-rapid','after-rapid','after-heavy-rapid','gestures','clearance']:
