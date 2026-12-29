@@ -1,12 +1,52 @@
 from pathlib import Path
 import zipfile, json
+from contextlib import contextmanager, ExitStack
+from hashlib import sha256
+import sys
 root=Path(__file__).resolve().parent
+prior=root/'千里江山图-第十八版-工程与原卷.zip'
+increment=root/'千里江山图-第十九版-工程增量.zip'
+full=root/'千里江山图-第十九版-工程与原卷.zip'
+
+def fingerprint(path):
+    with path.open('rb') as f:
+        h=sha256()
+        for block in iter(lambda:f.read(2**20),b''):
+            h.update(block)
+        return h.hexdigest()
+
+@contextmanager
+def project_reader(path):
+    """Read a full archive or an overlay on the exact verified V18 archive."""
+    with ExitStack() as stack:
+        current=stack.enter_context(zipfile.ZipFile(path))
+        if Path(path).name!=increment.name:
+            yield current
+            return
+        if current.comment.decode()!=fingerprint(prior):
+            raise ValueError('V18 archive does not match incremental package')
+        base=stack.enter_context(zipfile.ZipFile(prior))
+        class Project:
+            @staticmethod
+            def infolist():
+                return list((base.NameToInfo | current.NameToInfo).values())
+            @staticmethod
+            def namelist():
+                return base.NameToInfo.keys() | current.NameToInfo.keys()
+            @staticmethod
+            def read(name):
+                return (current if name in current.NameToInfo else base).read(name)
+        yield Project()
 def include():
     yield root/'近飞复查清单.csv'
     yield root/'LICENSE'
     yield root/'.gitignore'
-    for sub in ['v18','v17','v16','v15','v14','v13','accept12']:
+    for sub in ['v19','v18','v17','v16','v15','v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
+            if sub=='v19':
+                if f.relative_to(root/'checks'/sub).parts[0] in ('taper','fibre','dry','mineral','v18-bundle','first-study','updated'):continue
+                if f.name.endswith('.tmp.mjs') or f.name.startswith(('compare-', 'noLip','noRings','noPigment','original','taper','fibre','dry','mineral')):continue
+                if f.name.endswith('-rapid.json') and not f.name.startswith(('before','repeat','after')):continue
             if sub=='v18' and f.name.startswith(('worker-','clip-','sort-','compare-')):continue
             if sub=='v17' and f.relative_to(root/'checks'/sub).parts[0].startswith(('wash','detail','compare')):continue
             if sub=='v16' and (f.relative_to(root/'checks'/sub).parts[0] in {'test1','test2'} or f.name.startswith('compare')):continue
@@ -67,16 +107,27 @@ def include():
         yield root/'checks'/sub/'poses.json'
     for n in ['archive/compare.json','near-menu.jpg','near-phone.jpg','flight.json','comparison.jpg','proof.json','static-eaves.jpg','static-cabin.jpg','static-peak.jpg']:
         yield root/'checks'/n
-def write():
-    f=root/'千里江山图-第十八版-工程与原卷.zip'
+def write(delta=False):
+    f=increment if delta else full
     files=list(include())
+    if delta:
+        with zipfile.ZipFile(prior) as base:
+            names={p.relative_to(root).as_posix():p for p in files}
+            if base.NameToInfo.keys() - names.keys():
+                raise ValueError('An overlay cannot express a removed file')
+            files=[p for name,p in names.items() if name not in base.NameToInfo or
+                   p.stat().st_size!=base.getinfo(name).file_size or p.read_bytes()!=base.read(name)]
     with zipfile.ZipFile(f,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+        if delta:z.comment=fingerprint(prior).encode()
         for p in files:
             z.write(p,p.relative_to(root),compress_type=zipfile.ZIP_STORED if p.suffix in ('.gsp','.jpg','.png') else zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(f) as z:
         assert z.testzip() is None
         assert len(z.namelist())==len(files)
+    with project_reader(f) as z:
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ['inspection','offline','field','lines','fallback','nibs','texture','macro','heights','models','water/data','runs','after/slopes','repeat-rapid','repeat-heavy-rapid','after-rapid','after-heavy-rapid','gestures','clearance']:
+            assert json.loads(z.read('checks/v19/'+name+'.json'))['passed'],name
         for name in ['inspection','offline','field','records','fallback','nibs','texture','macro','heights','models','water/data','runs','after/slopes','repeat-rapid','repeat-heavy-rapid','after-rapid','after-heavy-rapid','gestures','clearance']:
             assert json.loads(z.read('checks/v18/'+name+'.json'))['passed'],name
         for name in ['inspection','offline','field','palette','switch','nibs','texture','macro','heights','models','water/data','runs','before/slopes','after/slopes','repeat-rapid','after-rapid','gestures','clearance']:
@@ -104,4 +155,4 @@ def write():
         assert json.loads(z.read('checks/summit-proof.json'))['passed']
         assert json.loads(z.read('checks/mountain-views.json'))['passed']
     print(len(files),'files,',f.stat().st_size,'bytes')
-if __name__=='__main__':write()
+if __name__=='__main__':write('--incremental' in sys.argv)

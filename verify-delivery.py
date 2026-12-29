@@ -3,6 +3,8 @@ from pathlib import Path
 from hashlib import sha256
 from collections import Counter
 import zipfile,json
+from source_package import project_reader, increment, full
+import sys
 def read(file):
     return json.loads(Path(file).read_text(encoding='utf8'))
 def digest(path):
@@ -12,10 +14,10 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第十八版-静态网页.zip')
+web=Path('千里江山图-第十九版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
-source=Path('千里江山图-第十八版-工程与原卷.zip')
-with archive(web) as site,archive(models) as ply,archive(source) as dev:
+source=increment if '--incremental' in sys.argv else full
+with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
     data=site.read('register/items.json')
     assert data==dev.read('public/register/items.json')==Path('public/register/items.json').read_bytes()
     assert dev.read('六类物件-近景对照.html')==Path('六类物件-近景对照.html').read_bytes()
@@ -49,6 +51,12 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     assert build18['passed'] and build18['texture']['same']==128
     assert build18['records']==656 and build18['texture']['images']==582
     assert json.loads(dev.read('checks/v18/offline.json'))['decoded']==1420
+    build19=json.loads(dev.read('checks/v19/inspection.json'))
+    assert build19['passed'] and build19['texture']['same']==128
+    assert build19['texture']['images']==582 and build19['records']==656
+    assert json.loads(dev.read('checks/v19/offline.json'))['decoded']==1934
+    for name in ['checks/v19/lines.py','checks/v19/gallery.html','checks/v19/验收报告.html']:
+        assert dev.read(name)==Path(name).read_bytes()
     assert not any('/cleanup-result.json' in name for name in dev.namelist())
     assert dev.read('近飞复查清单.csv')==Path('近飞复查清单.csv').read_bytes()
     contacts=json.loads(dev.read('checks/v8/feet.json'))
@@ -191,5 +199,6 @@ with archive(web) as site,archive(models) as ply,archive(source) as dev:
     counts=Counter(o['type'] for o in singles.values())
 stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
 report={'edition18':build18,'edition17':build17,'edition16':build16,'edition15':inspection,'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
+report['edition19']=build19
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)

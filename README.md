@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第十八版
+# 千里江山图 · 入画　第十九版
 
 ## 运行网页
 
@@ -11,6 +11,50 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第十九版　近看山石与高速飞行
+
+[磨坊后山背坡](http://127.0.0.1:4190/?item=M-0807&angle=back)可按 F 进入飞行，按住 Shift 加速。另可直接进入[极近景](http://127.0.0.1:4190/forms.html?angle=macro#M-0511)。[离线对照](./checks/v19/验收报告.html)可逐峰查看第十八版和第十九版的近景、极近景。M-0511 另有斜后方弯线的同机位大图。
+
+本版为附近的岸线高斯预留两个小请求，避免相邻区段全部在等主队列时画面停住。快速平移期间在相同分辨率和同一批三维高斯上简化颜料采样，松开加速键后恢复细皴。水面仍按原来的时钟运算。窄暗线测试用于辅助检查，也会统计正常笔触，不能当成还原度。侧背面由各山峰的正面设色推演，登记正面按原取景单独保留。
+
+静态网页压缩包解压后可直接用 HTTP 服务部署。工程增量包需覆盖到一份新解压的第十八版完整工程中，先解压旧工程，再将增量包解压到同一目录。原卷及 public 资源与第十八版相同。不要把工程增量包部署为网页。
+
+### 复验第十九版
+
+启动 4190 端口的构建预览。按下面的顺序执行，期间保持 dist 不变。第十八版的两档原始飞行记录保存在 checks/v19/before 开头的 JSON 文件中。若需重测旧版，可将旧静态包的 index.html 和 assets 解压到单独的目录，把 QIANLI_REFERENCE_BUNDLE 设为该目录，使用下方 rapid.mjs 命令，依次将 after、after-heavy 与 repeat-heavy 改为 before、before-heavy 与 before2-heavy。测新版前清除该变量。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v19/'
+$env:QIANLI_BASELINE = 'checks/v18/after/'
+node checks/v18/records.mjs
+node checks/v18/fallback.mjs
+node checks/v16/field.mjs
+node checks/v15/nibs.mjs
+python checks/v14/models.py
+node checks/v17/targets.mjs after
+node checks/v15/texture.mjs
+node checks/v15/macro.mjs
+node clearance11.mjs
+node zoom-sweep.mjs after
+node gestures11.mjs
+node checks/v14/scan.mjs
+node checks/v14/runs.mjs
+node checks/v14/transitions.mjs
+node checks/v14/same.mjs
+node checks/v14/heights.mjs
+node checks/v14/water.mjs
+python checks/v19/lines.py
+foreach ($trial in 'after','repeat') {
+    node checks/v14/rapid.mjs $trial
+    node checks/v14/rapid.mjs "$trial-heavy" http://127.0.0.1:4190/ --stress
+}
+node check.mjs
+node checks/v18/report.mjs
+node checks/v15/offline.mjs
+```
+
+执行 python pack.py 打包与复查独立网页。需要制作增量工程时，在项目目录保留第十八版工程压缩包，执行 python source_package.py --incremental。再执行 python verify-delivery.py --incremental 交叉核对两版工程、网页与本地 PLY 归档，程序会检查基础包的 SHA-256。去掉 --incremental 时生成或核对完整工程包。
 
 ## 第十八版　快速飞行与近景加载
 
