@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>千里江山图 · 十八版飞行复验</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1096px;
+      padding: 32px clamp(14px, 4vw, 48px);
+      color: #183d3c;
+      background: #f7f3e7;
+      font:
+        16px/1.7 system-ui,
+        "Microsoft YaHei",
+        sans-serif;
+    }
+    header,
+    nav,
+    .row,
+    .angles {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      border-top: 2px solid #365f5c;
+      padding: 14px 0 12px;
+    }
+    h1,
+    h2 {
+      font-family: "Songti SC", "SimSun", serif;
+      letter-spacing: 0.09em;
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(28px, 4.1vw, 45px);
+      font-weight: 500;
+    }
+    b {
+      color: #a34b32;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+    }
+    h2 {
+      margin-top: 36px;
+      padding-top: 22px;
+      border-top: 1px solid #b4b8a6;
+      font-size: 24px;
+    }
+    p {
+      margin: 0.5em 0 1em;
+    }
+    button,
+    select {
+      color: inherit;
+      border: 1px solid #b3b8a3;
+      background: transparent;
+      border-radius: 3px;
+      padding: 7px 12px;
+      font: inherit;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: #24605d;
+    }
+    [aria-pressed="true"] {
+      background: #185751;
+      color: #fff;
+      border-color: #185751;
+    }
+    nav {
+      justify-content: space-between;
+    }
+    .angles {
+      margin: 12px 0;
+    }
+    .angles button {
+      padding: 5px 10px;
+      font-size: 14px;
+    }
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      margin: 5px 0;
+      font-size: 15px;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3/2;
+      background: #e8e1cd;
+      object-fit: contain;
+    }
+    .note,
+    .marks {
+      font-size: 14px;
+      color: #53635d;
+    }
+    .marks {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .marks button {
+      padding: 3px 7px;
+      font-variant-numeric: tabular-nums;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      padding: 9px 4px;
+      border-bottom: 1px solid #cccdbd;
+    }
+    th {
+      font-weight: 500;
+    }
+    tr > *:first-child {
+      text-align: left;
+    }
+    tbody tr:nth-child(3n + 1) {
+      color: #74684e;
+      background: #ece7d7;
+    }
+    thead {
+      color: #1a534e;
+    }
+    footer {
+      margin: 32px 0 8px;
+      color: #8a593d;
+    }
+    @media (max-width: 660px) {
+      body {
+        font-size: 14px;
+        padding-top: 15px;
+      }
+      .pair {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      button,
+      select {
+        padding: 6px 9px;
+      }
+      .angles {
+        gap: 5px;
+      }
+      .angles button {
+        padding: 4px 7px;
+      }
+      td,
+      th {
+        font-size: 12px;
+        padding: 6px 2px;
+      }
+      .note,
+      .marks {
+        font-size: 13px;
+      }
+    }
+  </style>
+  <header>
+    <h1>千里江山图</h1>
+    <b>第十八版　近飞复验</b>
+  </header>
+  <nav>
+    <div class="row">
+      <button id="prev" aria-label="上一峰">←</button>
+      <select id="pick" aria-label="山峰编号"></select>
+      <button id="next" aria-label="下一峰">→</button>
+    </div>
+    <span id="idx"></span>
+  </nav>
+  <div class="angles"></div>
+  <div class="pair">
+    <figure>
+      <img alt="" />
+      <figcaption></figcaption>
+    </figure>
+    <figure>
+      <img alt="" />
+      <figcaption></figcaption>
+    </figure>
+  </div>
+  <div class="marks">重点十峰</div>
+  <p class="note">
+    原画裁片保留周围景物。单峰图取自网页的三维高斯模型，侧背坡的石纹、设色与补树依据各峰正面推演。十座重点山峰另有坡脚、山脊等七个视角。
+  </p>
+  <h2>快速飞行</h2>
+  <p>
+    在同一台电脑上沿两条相反方向的路线飞行，每条约 1,120
+    个场景单位。起飞后对山体和岸线资源分别模拟 200 或 350 毫秒的请求延迟。
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>版本</th>
+        <th>延迟</th>
+        <th>P95</th>
+        <th>最长</th>
+        <th>停顿</th>
+        <th>迟到 / 采样</th>
+      </tr>
+    </thead>
+    <tbody>{{table}}</tbody>
+  </table>
+  <p class="note">
+    延迟与画面更新间隔的单位为毫秒。P95 表示 95% 的间隔在该数值以内。超过 160
+    毫秒计一次停顿。迟到表示浏览器采样时，Spark
+    的显示列表还缺少当时所需的精细山体。两档窗口分别为 800 × 520 和 1200 ×
+    780，请在相同档位内比较。结果会随网络和显卡负载波动。
+  </p>
+  <h2>全卷复查</h2>
+  <p>
+    128 座山峰共检查 582 个机位，{{matching}} 张截图与第十七版逐字节相同。656
+    组高斯数据及索引范围通过核对。禁用后台打包线程、模拟脚本加载失败时，测试山峰都能恢复显示。
+  </p>
+  <p>
+    缩放抽查覆盖 {{samples}} 个采样位置。133 处近景切换与 104 处直接飞入均通过，26,624
+    个地形净空采样均合格。另复查了触控、整卷俯览和 11 处瀑布。
+  </p>
+  <p>30 秒网页时间轴在本机实测用时 {{seconds}} 秒。自动播放速度会受设备负载影响。</p>
+  <footer>王希孟　千里江山图　·　入画</footer>
+  <script>
+    const shots = {{images}},
+      focus = {{targets}};
+    const ids = Object.keys(shots),
+      pick = document.getElementById("pick"),
+      angles = document.querySelector(".angles");
+    const titles = {
+      source: "原画局部",
+      front: "登记正面",
+      back: "推演背坡",
+      brush: "近看皴纹",
+      macro: "极近局部",
+      foot: "坡脚",
+      side: "右侧",
+      left: "左侧",
+      oblique: "斜后",
+      above: "俯瞰",
+      low: "平望",
+      crest: "山脊",
+    };
+    const groups = [
+      ["原画与正面", "source", "front"],
+      ["正背", "front", "back"],
+      ["原画与背坡", "source", "back"],
+      ["皴纹", "back", "brush"],
+      ["极近", "brush", "macro"],
+      ...["foot", "oblique", "crest", "side", "left", "above", "low"].map((k) => [
+        titles[k],
+        "back",
+        k,
+      ]),
+    ];
+    let mode = 1;
+    for (const id of ids) pick.add(new Option(id, id));
+    for (const id of focus) {
+      const el = document.createElement("button");
+      el.textContent = id.slice(2);
+      el.dataset.peak = id;
+      el.onclick = () => show(id);
+      document.querySelector(".marks").append(el);
+    }
+    groups.forEach(([label], i) => {
+      const el = document.createElement("button");
+      el.dataset.mode = i;
+      el.textContent = label;
+      el.onclick = () => {
+        mode = i;
+        show(pick.value);
+      };
+      angles.append(el);
+    });
+    function show(id) {
+      pick.value = id;
+      const row = shots[id];
+      if (!row[groups[mode][2]]) mode = 1;
+      document.getElementById("idx").textContent = ids.indexOf(id) + 1 + " / " + ids.length;
+      Array.from(angles.children).forEach((el, i) => {
+        el.hidden = !row[groups[i][2]];
+        el.setAttribute("aria-pressed", i === mode);
+      });
+      document
+        .querySelectorAll("[data-peak]")
+        .forEach((el) => el.setAttribute("aria-pressed", el.dataset.peak === id));
+      document.querySelectorAll("figure").forEach((fig, i) => {
+        const key = groups[mode][i + 1],
+          img = fig.querySelector("img");
+        img.src = row[key];
+        img.alt = id + " · " + titles[key];
+        fig.querySelector("figcaption").textContent = img.alt;
+      });
+    }
+    pick.onchange = () => show(pick.value);
+    document.getElementById("prev").onclick = () =>
+      show(ids[(pick.selectedIndex + ids.length - 1) % ids.length]);
+    document.getElementById("next").onclick = () =>
+      show(ids[(pick.selectedIndex + 1) % ids.length]);
+    show("M-0807");
+  </script>
+</html>

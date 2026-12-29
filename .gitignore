@@ -31,6 +31,7 @@ checks/v17/*
 !checks/v18/
 checks/v18/*
 !checks/v18/*.mjs
+!checks/v18/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs
