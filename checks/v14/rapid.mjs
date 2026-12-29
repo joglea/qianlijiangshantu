@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { build } from "esbuild";
 const [v = "after", base = "http://127.0.0.1:4190/"] = process.argv.slice(2);
-const root = "checks/v14/";
+const root = process.env.QIANLI_CHECK_DIR || "checks/v14/";
 const b = await build({
   entryPoints: ["atlas.js"],
   format: "esm",

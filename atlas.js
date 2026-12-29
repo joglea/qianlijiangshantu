@@ -92,16 +92,16 @@ export async function read(key, x, range = null) {
         ])),
       )
     : decompress((face?.key ?? key) + ".gsp");
-  let [data, accents] = await Promise.all([
+  let [data, accents, fit] = await Promise.all([
     usual,
     back ? decompress("../relief/" + key + ".gsz") : null,
+    !range && terraces[key] ? decompress("fit-" + key + ".gsz") : null,
   ]);
   if (accents && data.byteLength !== peaks[key.slice(4)].count * 16)
     throw Error("Base relief size " + key);
   if (key === "shore34")
     data = replaceBank(data, await decompress("ledge34.gsz"));
-  if (!range && terraces[key])
-    data = replaceBank(data, await decompress("fit-" + key + ".gsz"), true);
+  if (fit) data = replaceBank(data, fit, true);
   const stride = data.byteLength / 16,
     offset = range?.offset ?? 0,
     n = range?.count ?? stride,
@@ -483,12 +483,17 @@ export class Atlas {
       this.predicted.clear();
       this.onDeck = [];
       this.lastForecast = -Infinity;
+      this.lastMoving = -Infinity;
       return;
     }
     const speed = velocity.length();
     const moving = speed > 7;
+    // A clamped time step or a very steep climb can give one zero
+    // velocity sample. Do not evict an in-flight sort on that frame.
+    if (moving) this.lastMoving = now;
+    else if (this.predictMoving && now - this.lastMoving < 170) return;
     if (
-      now - this.lastForecast > 95 ||
+      now - this.lastForecast > (moving ? 64 : 110) ||
       moving !== this.predictMoving ||
       (moving && this.lastVelocity?.dot(velocity) < 0)
     ) {
@@ -530,9 +535,10 @@ export class Atlas {
             gap(eyeX, eyeY, eyeZ),
             gap(target.x, target.y, target.z),
           );
-          if (!s.objectKey && !moving && dist < 247)
+          const warmRadius = small ? 247 : 336;
+          if (!s.objectKey && !moving && dist < warmRadius)
             this.warmNear.add(hill.key);
-          if (!s.objectKey && dist < (moving ? 190 : 247)) {
+          if (!s.objectKey && dist < (moving ? 190 : warmRadius)) {
             const time = t * 430 + dist + Math.max(0, dist - 145);
             queueForDisplay.set(
               hill.key,
@@ -550,10 +556,12 @@ export class Atlas {
           false,
         );
         for (const [key, x] of future) {
-          if (key.startsWith("peak") && t <= 0.93)
+          // A confirmed future full-detail request must outrank nearby
+          // bounding boxes, including peaks behind a strafing camera.
+          if (key.startsWith("peak") && t <= 1.24)
             queueForDisplay.set(
               key,
-              Math.min(t * 270, queueForDisplay.get(key) ?? Infinity),
+              Math.min((t - 1.25) * 270, queueForDisplay.get(key) ?? Infinity),
             );
           if (key.startsWith("peak"))
             add(key, x, t * 160, peaks[key.slice(4)].count);
@@ -587,11 +595,10 @@ export class Atlas {
         this.live.get(k).used = now;
         continue;
       }
-      if (
-        this.queue.has(k) ||
-        this.queue.size >= (innerWidth < 700 ? 5 : 10) ||
-        started >= 5
-      )
+      // Reserve speculative slots for mountains even while shoreline
+      // tiles and small-object requests occupy the normal queue.
+      const limit = innerWidth < 700 ? 5 : moving && k.startsWith("peak") ? 16 : 10;
+      if (this.queue.has(k) || this.queue.size >= limit || started >= 5)
         continue;
       started++;
       this.prepared++;
@@ -636,8 +643,10 @@ export class Atlas {
     }
     // Move the nearest predicted full surfaces through Spark's sort before
     // the usual visibility threshold. Never draw both levels of one hill.
+    const now = performance.now();
     if (flying) {
-      let reserve = innerWidth < 700 ? 680000 : 1410000;
+      const small = innerWidth < 700;
+      let reserve = small ? 680000 : 1690000;
       for (const k of this.onDeck || []) {
         if (!this.predictMoving && !this.warmNear?.has(k)) continue;
         if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;
@@ -649,12 +658,31 @@ export class Atlas {
         active.delete("face" + k.slice(4));
         active.add(k);
       }
+      // Terrain-following can briefly pitch the forecast above a ridge.
+      // Avoid swapping out and re-sorting an already displayed peak for
+      // one frame. A retained peak cannot extend its own grace period.
+      if (this.predictMoving && this.onDeck?.length) {
+        let spare = reserve + (small ? 120000 : 420000);
+        for (const k of this.keys) {
+          if (!k.startsWith("peak") || active.has(k)) continue;
+          const low = otherLevel(k);
+          const row = this.live.get(k);
+          if (!row || !plan.has(low) || !(row.keepUntil > now)) continue;
+          const cost = peaks[k.slice(4)].count;
+          if (cost > spare) continue;
+          spare -= cost;
+          active.delete(low);
+          active.add(k);
+        }
+      }
     }
     let count = 0;
-    const now = performance.now();
     for (const [key, row] of this.live) {
       const m = row.mesh;
       if (active.has(key)) {
+        if (flying && key.startsWith("peak") &&
+            (plan.has(key) || this.onDeck?.includes(key)))
+          row.keepUntil = now + 360;
         if (!m.parent) this.scene.add(m);
         row.used = now;
         count += m.userData.size;
