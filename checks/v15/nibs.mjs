@@ -57,6 +57,6 @@ summary.newMax = ratio(after, 1);
 assert(summary.newMax < 3.2);
 console.log(summary);
 fs.writeFileSync(
-  "checks/v15/nibs.json",
+  (process.env.QIANLI_CHECK_DIR || "checks/v15/") + "nibs.json",
   JSON.stringify({ summary, rows, passed: true }, null, 1),
 );

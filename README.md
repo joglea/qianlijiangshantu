@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第十五版
+# 千里江山图 · 入画　第十六版
 
 ## 运行网页
 
@@ -12,6 +12,16 @@ npm run preview
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
 
+## 第十六版　依山设色
+
+[打开背坡](http://127.0.0.1:4190/forms.html?angle=back#M-0803)，切换「上一版」和「据正面推演」可在当前角度比较两种背坡。正面沿用原卷登记。背面山形、皴纹与色层是艺术推演，原卷没有记录这些视角。
+
+每座山用本山的正面高斯提取石青、石绿和赭色随高度与横向位置变化的规律。根据山脊的实际高度与坡长，在三维高斯中心计算着色与浅浮雕起伏。沿明暗交界处的坡面切线布置浓淡成对的短笔。近景和远景共用色层数据，贴山飞行和单山环看的画面都由 Spark 实时绘制。
+
+本版静态部署包为「千里江山图-第十六版-静态网页.zip」。完整工程包为「千里江山图-第十六版-工程与原卷.zip」。运行前请确认 `public/strata16.gsz` 随模型一起复制。已有上一版完整模型时，可使用安装了 NumPy 的 Python 运行 `python strata16.py` 生成这个文件。
+
+[逐峰验收报告](./checks/v16/验收报告.html)提供上一版与本版同角度对照、原卷局部、正背面、皴纹及极近景。
+
 ## 第十五版　背坡极近景
 
 打开[山体极近景](http://127.0.0.1:4190/forms.html?angle=macro#M-0206)，用上一座、下一座切换山峰。点「皴纹」退回较远的观察位置，点「极近」回到同一处放大九次的位置。拖动可以绕山旋转，双指或滚轮可以继续缩放。
@@ -20,14 +30,20 @@ npm run preview
 
 静态部署使用「千里江山图-第十五版-静态网页.zip」。可重建工程包为「千里江山图-第十五版-工程与原卷.zip」。早期独立 PLY 包保留基础高斯，网页着色与飞行时的分段细化需要在浏览器中查看。
 
-在完整工程包中复查时，先启动 4190 端口的构建预览。下面的命令会更新本版验收记录。第十四版近景截图和第十五版初始的八组极近景保留为对照基准。两组快速飞行测试应单独进行，避免其他渲染任务影响计时。
+## 第十六版复验
+
+在完整工程包中复查时，先启动 4190 端口的构建预览。下面的命令会更新本版验收记录。第十五版的同机位截图保留为对照基准。两组快速飞行测试应单独进行，避免其他渲染任务影响计时。
 
 ```powershell
-$env:QIANLI_CHECK_DIR = 'checks/v15/'
+$env:QIANLI_CHECK_DIR = 'checks/v16/'
+$env:QIANLI_BASELINE = 'checks/v15/after/'
+node checks/v16/field.mjs
 node checks/v15/nibs.mjs
 python checks/v14/models.py
 node checks/v15/slopes.mjs after
 node checks/v15/texture.mjs
+node checks/v16/palette.mjs
+node checks/v16/switch.mjs
 node checks/v15/macro.mjs
 node clearance11.mjs
 node zoom-sweep.mjs after

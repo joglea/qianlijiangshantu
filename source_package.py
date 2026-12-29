@@ -5,8 +5,9 @@ def include():
     yield root/'近飞复查清单.csv'
     yield root/'LICENSE'
     yield root/'.gitignore'
-    for sub in ['v15','v14','v13','accept12']:
+    for sub in ['v16','v15','v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
+            if sub=='v16' and (f.relative_to(root/'checks'/sub).parts[0] in {'test1','test2'} or f.name.startswith('compare')):continue
             if sub=='v15' and (f.relative_to(root/'checks'/sub).parts[0] in {'base','split','volume'} or f.name.startswith('compare')):continue
             if sub=='v14' and f.name=='cleanup-result.json':continue
             if sub=='v14' and f.name in ('storage.json','storage.py','清理建议.md','probe.mjs','test.jpg','start.jpg','check-delta.jpg','skyview.jpg','overview-test.jpg','fly-look.jpg','falls.jpg','last.jpg'):continue
@@ -65,7 +66,7 @@ def include():
     for n in ['archive/compare.json','near-menu.jpg','near-phone.jpg','flight.json','comparison.jpg','proof.json','static-eaves.jpg','static-cabin.jpg','static-peak.jpg']:
         yield root/'checks'/n
 def write():
-    f=root/'千里江山图-第十五版-工程与原卷.zip'
+    f=root/'千里江山图-第十六版-工程与原卷.zip'
     files=list(include())
     with zipfile.ZipFile(f,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
         for p in files:
@@ -74,6 +75,8 @@ def write():
         assert z.testzip() is None
         assert len(z.namelist())==len(files)
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ['inspection','offline','strata','field','palette','switch','nibs','texture','macro','heights','models','water/data','runs','after/slopes','repeat-rapid','after-rapid','gestures','clearance']:
+            assert json.loads(z.read('checks/v16/'+name+'.json'))['passed'],name
         for name in ['inspection','nibs','texture','macro','heights','models','water/data','runs','after/slopes','after-rapid','gestures','clearance']:
             assert json.loads(z.read('checks/v15/'+name+'.json'))['passed'],name
         for name in ['inspection','heights','models','water/data','runs','after/slopes','after-rapid']:

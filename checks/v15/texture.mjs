@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import sharp from "sharp";
-const root = "checks/v15/",
-  old = "checks/v14/after/";
+const root = process.env.QIANLI_CHECK_DIR || "checks/v15/",
+  old = process.env.QIANLI_BASELINE || "checks/v14/after/";
 const scan = JSON.parse(fs.readFileSync(root + "after/slopes.json"));
 const ids = Object.keys(scan.items);
 const rows = {};
@@ -61,7 +61,10 @@ for (const id of ids) {
   const row = (rows[id] = {});
   for (const angle of ["brush", "macro"]) {
     const path = "-" + angle + ".jpg";
-    const ref = (angle === "macro" ? root + "before/" + id : previous) + path;
+    const ref =
+      (angle === "macro" && !process.env.QIANLI_BASELINE
+        ? root + "before/" + id
+        : previous) + path;
     const now = await measure(dest + path);
     if (now.patches !== 104 || now.energy < 1)
       console.warn("Check framing", id, angle, now);
@@ -92,7 +95,7 @@ if (!process.argv.includes("--preview")) {
   assert.equal(ids.length, 128);
   assert.equal(same, 128);
   assert.equal(summary.images, 544);
-  assert.equal(summary.macro.pairs, 8);
+  assert.equal(summary.macro.pairs, process.env.QIANLI_BASELINE ? 128 : 8);
   assert.equal(summary.brush.pairs, 128);
   fs.writeFileSync(
     root + "texture.json",

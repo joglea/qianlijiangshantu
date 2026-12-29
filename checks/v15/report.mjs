@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-const root = "checks/v15/";
+const root = process.env.QIANLI_CHECK_DIR || "checks/v15/";
+const inferred = root === "checks/v16/";
+const previous = inferred ? "第十五版" : "第十四版";
+const current = inferred ? "第十六版" : "第十五版";
+const prior = inferred ? "../v15/after" : "../v14/after";
 const read = (k) => JSON.parse(fs.readFileSync(root + k + ".json"));
 const save = (name, v) => fs.writeFileSync(root + name, v);
 const verified = (k) => {
@@ -23,6 +27,15 @@ const clearance = verified("clearance"),
   same = read("same");
 const app = verified("../results"),
   shots = verified("after/slopes").items;
+const strata = inferred && verified("strata").summary;
+const palette = inferred && verified("palette").summary;
+if (inferred) {
+  assert.equal(verified("switch").cases.length, 9);
+  assert.equal(verified("field").dabs, strata.nibs);
+  assert.equal(strata.front, models.front);
+  assert.equal(strata.peaks, 128);
+  assert.equal(texture.macro.pairs, 128);
+}
 assert.equal(texture.same, 128);
 assert.equal(models.peaks, 128);
 assert.equal(sweep.downshifts + sweep.missed + sweep.targetDrops, 0);
@@ -72,6 +85,9 @@ const flights = ["repeat", "after"].flatMap((k) =>
 const total = flights.reduce((s, r) => s + r.frames, 0);
 const late = flights.reduce((s, r) => s + r.displayGaps, 0);
 const report = {
+  playbackSeconds: app.playSeconds,
+  strata,
+  palette,
   texture,
   nibs,
   models,
@@ -97,12 +113,15 @@ const dataset = Object.keys(shots)
       source: pic("public/register/peaks/" + id + "-source.webp"),
       front: image("after", "front"),
       back: image("after", "back"),
-      old: image("../v14/after", "brush"),
+      old: image(prior, "brush"),
+      previousBack: inferred && image(prior, "back"),
       brush: image("after", "brush"),
       macro: image("after", "macro"),
-      ref: fs.existsSync(root + "before/" + id + "-macro.jpg")
-        ? image("before", "macro")
-        : null,
+      ref: inferred
+        ? image(prior, "macro")
+        : fs.existsSync(root + "before/" + id + "-macro.jpg")
+          ? image("before", "macro")
+          : null,
     };
   });
 const f = (n) => n.toLocaleString("zh-CN");
@@ -110,7 +129,9 @@ const details = [
   [
     "原画正面",
     f(models.front) +
-      " 个正面高斯通过哈希校验。128 张正面截图与第十四版逐字节一致。",
+      " 个正面高斯通过哈希校验。128 张正面截图与" +
+      previous +
+      "逐字节一致。",
   ],
   [
     "背坡皴纹",
@@ -119,6 +140,26 @@ const details = [
       nibs.newMax +
       "。此数据不代表屏幕投影长宽比。",
   ],
+  ...(inferred
+    ? [
+        [
+          "依山设色",
+          "每座山都从自身的登记正面提取色层，再按侧背坡的高度和纵深安排色带。沿明暗交界新增 " +
+            f(strata.nibs) +
+            " 个三维高斯笔触。",
+        ],
+        [
+          "色彩对照",
+          "128 座山中，" +
+            palette.closer +
+            " 座的背坡色彩分布更接近本山正面。平均分布距离从 " +
+            palette.before +
+            " 降至 " +
+            palette.after +
+            "。测量时去除绢底，分别计算亮度、蓝红色差与绿色偏差的累计直方图距离，再取平均。数值只衡量整体设色，无法验证真实背坡形状。",
+        ],
+      ]
+    : []),
   [
     "同机位对照",
     "128 组近景的平均纹理方向一致性从 " +
@@ -127,7 +168,9 @@ const details = [
       texture.brush.after +
       "，其中 " +
       texture.brush.lower +
-      " 组下降。8 组极近景从 " +
+      " 组下降。" +
+      texture.macro.pairs +
+      " 组极近景从 " +
       texture.macro.before +
       " 变为 " +
       texture.macro.after +
@@ -152,11 +195,15 @@ const details = [
       late +
       " 帧，最长连续 " +
       Math.max(...flights.map((v) => v.maxWait)) +
-      " 毫秒。",
+      " 毫秒。相邻采样间隔超过 160 毫秒的有 " +
+      flights.reduce((n, q) => n + q.stalls, 0) +
+      " 次。",
   ],
   [
     "交互与动效",
-    "测试正放、倒放、环绕、飞行、双指缩放及 11 处瀑布，三个窗口宽度均能进入极近视角。全卷俯览与高处机位都加载了 36 段地景。",
+    "测试正放、倒放、环绕、飞行、双指缩放及 11 处瀑布，三个窗口宽度均能进入极近视角。全卷俯览与高处机位都加载了 36 段地景。30 秒时间轴在本机浏览器上用时约 " +
+      app.playSeconds.toFixed(1) +
+      " 秒，含载入等待与检测间隔。",
   ],
 ];
 save(
@@ -174,11 +221,11 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0}img{dis
 figcaption{padding:7px 0;color:#365348}p{margin:6px 0;color:#556058}article{display:grid;grid-template-columns:120px 1fr;gap:15px;border-top:1px solid #ccc9b9;padding:12px 0}h2{font-weight:500;margin-top:30px}strong{color:#853f30}a{color:inherit}
 @media(max-width:690px){main{grid-template-columns:1fr;gap:3px}article{grid-template-columns:1fr;gap:0}button,select{font-size:15px;padding:6px 10px}nav{gap:13px}}
 </style>
-<header><small>千里江山图　／　第十五版</small><small id="number"></small></header>
+<header><small>千里江山图　／　${current}</small><small id="number"></small></header>
 <h1>背坡近观</h1>
 <p>原卷记录了山体正面。侧背坡的体积、笔触与色层根据原画推演，无法逐像素核对。</p>
 <nav><div class="group"><button id="prev">上一座</button><select id="pick" aria-label="选择山峰"></select><button id="next">下一座</button></div>
-<div class="group"><button data-mode="brush">皴纹</button><button data-mode="macro">极近</button><button data-mode="shape">山势</button><button data-mode="front">原画</button></div></nav>
+<div class="group">${inferred ? '<button data-mode="back">背坡</button>' : ""}<button data-mode="brush">皴纹</button><button data-mode="macro">极近</button><button data-mode="shape">山势</button><button data-mode="front">原画</button></div></nav>
 <main><figure><img id="left" alt="参照"><figcaption id="l"></figcaption></figure>
 <figure><img id="right" alt="新版本"><figcaption id="r"></figcaption></figure></main>
 <p id="note"></p>
@@ -189,11 +236,12 @@ ${details.map(([k, v]) => "<article><strong>" + k + "</strong><div>" + v + "</di
 const data=${JSON.stringify(dataset)}, el=id=>document.getElementById(id);
 const choice=el("pick"), buttons=document.querySelectorAll("[data-mode]");
 for(const x of data) choice.add(new Option(x.id,x.id));
-let mode="brush";choice.value="M-0206";
+let mode="${inferred ? "back" : "brush"}";choice.value="${inferred ? "M-0803" : "M-0206"}";
 function show(){
  const s=data[choice.selectedIndex],pair=({
-  brush:[s.old,s.brush,"第十四版 · 背坡皴纹","第十五版 · 同机位","从皴纹机位连续放大四次。"],
-  macro:s.ref?[s.ref,s.macro,"第十四版 · 极近","第十五版 · 同机位","从皴纹机位连续放大九次。"]:[s.brush,s.macro,"第十五版 · 近景","第十五版 · 极近","这处山峰仅存新版极近景，左右展示同一版本的两档倍率。"],
+  back:[s.previousBack,s.back,"${previous} · 背坡","${current} · 据正面推演","点击「山势」可同时查看本山正面和推演的背坡。"],
+  brush:[s.old,s.brush,"${previous} · 背坡皴纹","${current} · 同机位","从皴纹机位连续放大四次。"],
+  macro:s.ref?[s.ref,s.macro,"${previous} · 极近","${current} · 同机位","从皴纹机位连续放大九次。"]:[s.brush,s.macro,"${current} · 近景","${current} · 极近","这处山峰仅存新版极近景，左右展示同一版本的两档倍率。"],
   shape:[s.front,s.back,"登记正面","背坡推演","正反两面来自同一组三维高斯。"],
   front:[s.source,s.front,"原卷局部","单座山体 · 正面","原卷局部包含邻近山体、树木与绢底。"]
  })[mode];
