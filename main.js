@@ -88,9 +88,22 @@ async function init() {
     if (pose.objectId && !state.flat) {
       const p = pose.target;
       pose.buried = T.MathUtils.smoothstep(atlas.height(p.x, p.z) - p.y, 0, 7);
-      // V-0501 is in a recess behind an overlapping ridge. Preserve
-      // the entire falling stream while entering from its study view.
-      if (pose.objectId === "V-0501") pose.buried = 1;
+      // Recessed falls need room for the foot as well as the lip.
+      // This mask releases as the eye leaves the selected waterfall.
+      if (pose.objectId.startsWith("V-")) {
+        const clearance = {
+          "V-0302": 0.79,
+          "V-0304": 0.9,
+          "V-0402": 0.85,
+          "V-0403": 0.87,
+          "V-0404": 0.92,
+          "V-0501": 1,
+          "V-0801": 0.88,
+          "V-0802": 0.9,
+          "V-0803": 0.97,
+        };
+        pose.buried = Math.max(pose.buried, clearance[pose.objectId] || 0);
+      }
     }
     pose.mist = nav ? $("mist").checked : undefined;
     pose.fineShore = $("fineShore").checked;
@@ -896,6 +909,8 @@ async function init() {
     else if (!nav) state.flowTime = state.time;
     else if (state.moving && !document.hidden && !panel.open && ready)
       state.flowTime = (state.flowTime + dt) % 30;
+    if (nav && state.waterSample !== undefined)
+      state.flowTime = state.waterSample;
     const camera = setup(s, state);
     draw(
       camera,
@@ -1122,6 +1137,11 @@ async function init() {
   scene.updateMatrixWorld(true);
   await spark.update({ scene, camera: setup(s, state) });
   if (params.has("review")) {
+    // Deterministic, optional timing and layer isolation for image tests.
+    window.sampleWater = (time, layers = 15) => {
+      state.waterSample = time == null ? undefined : time;
+      state.waterLayers = layers;
+    };
     // Exercise the same registry entry code repeatedly in a single WebGL
     // context, including cache reuse and transitions between nearby items.
     window.reviewEntry = (id, direct = false) =>

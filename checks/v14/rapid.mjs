@@ -25,13 +25,21 @@ const browser = await chromium.launch({
 });
 const stress = process.argv.includes("--stress");
 const delay = stress ? 350 : 200;
-const out = { errors: [], tests: [], delay };
+const water = process.argv.includes("--water");
+const cascades = process.argv.includes("--falls");
+const out = { errors: [], tests: [], delay, water, cascades };
 fs.mkdirSync(root, { recursive: true });
 try {
-  for (const [target, yaw, key, sign] of [
-    [[5150, 157, -202, 87, 0, 17], 0, "d", 1],
-    [[10150, 126, 184, 64, 180, 19], 180, "d", -1],
-  ]) {
+  const routes = cascades
+    ? [
+        [[5440, 52, 308, 146, 0, 17], 0, "d", 1],
+        [[9610, 97, 230, 164, 0, 20], 0, "d", 1],
+      ]
+    : [
+        [[5150, 157, -202, 87, 0, 17], 0, "d", 1],
+        [[10150, 126, 184, 64, 180, 19], 180, "d", -1],
+      ];
+  for (const [target, yaw, key, sign] of routes) {
     const p = await browser.newPage({
       viewport: stress
         ? { width: 1200, height: 780 }
@@ -71,6 +79,7 @@ try {
     await ready();
     await p.evaluate((t) => window.aim(t), target);
     await p.keyboard.press("f");
+    if (water) await p.keyboard.press("m");
     await p.keyboard.press("h");
     // The navigation target can already be new while the canvas still
     // holds the previous valley waiting for the first bank to arrive.
@@ -91,7 +100,8 @@ try {
     await ready();
     await p.waitForTimeout(1200);
     const initial = await p.evaluate(() => window.review());
-    if (ref) assert.equal(initial.fastTravel, undefined);
+    if (ref && !water) assert.equal(initial.fastTravel, undefined);
+    if (water) assert(initial.motion.gain > 0);
     assert(Math.abs(initial.eye[0] - target[0]) < 1);
     lag = true;
     const rows = await p.evaluate(
@@ -138,6 +148,8 @@ try {
     await ready();
     await p.waitForTimeout(480);
     const s = await p.evaluate(() => window.review());
+    if (water)
+      assert(s.motion.gain > 0 && s.motion.time !== initial.motion.time);
     const drawn = rows.filter(
       (q, i) => q.frames !== (i ? rows[i - 1].frames : initial.frames),
     );
@@ -197,6 +209,11 @@ try {
       .map((row, i) => row.t - (rows[i - 1]?.t || 0))
       .sort((a, b) => a - b);
     const stats = {
+      waterfallFrames: drawn.filter((q) =>
+        q.display.some(
+          (k) => k === (target[0] < 7000 ? "detail13" : "detail24"),
+        ),
+      ).length,
       draws: drawn.length,
       drawP95: Math.round(drawTimes[Math.floor(drawTimes.length * 0.95)]),
       drawWorst: Math.round(drawTimes.at(-1)),
@@ -217,6 +234,7 @@ try {
       stalls,
       settled: s.missing === 0,
     };
+    if (cascades) assert(stats.waterfallFrames > 0);
     console.log({ ...stats, wanted: stats.wanted.length });
     out.tests.push({ stats, rows, drawTimes });
     await p.close();

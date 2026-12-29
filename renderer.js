@@ -372,6 +372,7 @@ export function makeRenderer(canvas) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
     mat.uniforms.fastTravel.value = state.fastTravel || 0;
+    mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
       ? state.fit
         ? T.MathUtils.smoothstep(s.span / state.fit, 0.32, 0.85)

@@ -36,6 +36,10 @@ checks/v18/*
 checks/v19/*
 !checks/v19/lines.py
 !checks/v19/gallery.html
+!checks/v20/
+checks/v20/*
+!checks/v20/*.mjs
+!checks/v20/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

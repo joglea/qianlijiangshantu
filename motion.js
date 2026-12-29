@@ -2,6 +2,8 @@ import * as T from "three";
 import marks from "./motion.json";
 import falls from "./falls.json";
 import movement from "./movement.glsl?raw";
+import { landings, streams, effectStart, stride } from "./cascade";
+import cascades from "./cascade.glsl?raw";
 import strata from "./strata.glsl?raw";
 import { profileIndex, profileTextures } from "./strata";
 // Spark reorders the draw indices. Use the original accumulator address of
@@ -35,16 +37,36 @@ export function animate(spark, mat, clock) {
   for (const [key, rows] of Object.entries(falls)) {
     fallsByKey.set(
       key,
-      rows.map(([start, end, id, top, bottom]) => {
+      rows.map(([start, end]) => {
         const actor = 65000 + limits.length;
-        limits.push(new T.Vector2(top, bottom));
+        const { stops } = streams[limits.length];
+        const bottom = stops.at(-1);
+        limits.push(
+          new T.Vector4(stops[0], bottom, stops[1], stops[2] ?? bottom),
+        );
         return [start, end, actor];
       }),
     );
   }
   Object.assign(mat.uniforms, {
     ...profileTextures,
-    fallBounds: { value: limits },
+    fallRoute: { value: limits },
+    fallBeats: { value: streams.map((s) => s.cycles) },
+    poolOrigin: {
+      value: landings.map((p) => new T.Vector4(p.x, p.y, p.z, p.width)),
+    },
+    poolPhysics: {
+      value: landings.map((p) => {
+        const { stops, cycles } = streams[p.stream];
+        let age = 0;
+        for (let i = 0; i <= p.level; i++) {
+          const d = stops[i] - stops[i + 1];
+          age += (2 * d) / (Math.sqrt(9 + 50 * d) + 3);
+        }
+        return new T.Vector4(p.lift, age, cycles, p.terminal);
+      }),
+    },
+    waterLayers: { value: 15 },
     motionMap: { value: index },
     actorTable: { value: attributes },
     movementGain: phase,
@@ -53,12 +75,36 @@ export function animate(spark, mat, clock) {
   if (!mat.vertexShader.includes(stamp))
     throw Error("Unexpected Spark centre projection");
   mat.vertexShader = mat.vertexShader
-    .replace("void main() {", movement + "\n" + strata + "\nvoid main() {")
+    .replace(
+      "void main() {",
+      movement +
+        "\n" +
+        cascades.replaceAll("POOL_COUNT", landings.length) +
+        "\n" +
+        strata +
+        "\nvoid main() {",
+    )
     .replace(
       stamp,
       `
+   // Bound all centre displacements before asking the animation map for
+   // an actor. The largest spray arcs have <4.7 units of rise and <6.5
+   // of horizontal travel. Ten units also cover wind, boats and relief.
+   // Use the same centre clip as Spark, with slack on all four clip axes.
+   vec4 pre=projectionMatrix*vec4(viewCenter,1.);
+   vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
+       abs(projectionMatrix[2].xy)+vec2(clipXY);
+   if(viewCenter.z>10. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+10.*pad)))return;
    uint actor=motionId(splatIndex);
    uint materialId=actor&65535u;
+   bool impact=materialId>=${effectStart}u && materialId<${effectStart + stride * landings.length}u;
+   if(impact){
+     if(movementGain<.001 || isOrthographic || -viewCenter.z>1000. || viewCenter.z>5.) return;
+     uint kind=(materialId-${effectStart}u)&7u;
+     uint layerBit=kind==1u?2u:(kind==2u?4u:((kind==3u || kind==4u)?8u:1u));
+     if((waterLayers&layerBit)==0u)return;
+     rgba.a*=1.-smoothstep(510.,1000.,-viewCenter.z);
+   }
    bool endStroke=(actor&524288u)!=0u;
    bool splitBody=(actor&1048576u)!=0u;
    if(endStroke && (reverseGain<.001 || detailPixels<=0. || -viewCenter.z>1201.))return;
@@ -67,9 +113,6 @@ export function animate(spark, mat, clock) {
    // the tree sway adds at most .019. Keep one full unit of slack on
    // every view axis, including the change in clip W with depth.
    if(materialId>=64000u && materialId<64384u && reverseGain>.001){
-     vec4 pre=projectionMatrix*vec4(viewCenter,1.);
-     vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
-       abs(projectionMatrix[2].xy)+vec2(clipXY);
      if(viewCenter.z>1. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+pad)))return;
    }
    vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
@@ -103,8 +146,11 @@ export function animate(spark, mat, clock) {
       }
       refined=(actor&65536u)!=0u;
       actor=actor&65535u;
-      if(actor>=65000u && actor<65011u && movementGain>.001){
-        vec3 delta=fallDrift(originalWP,actor-65000u,voyage,rgba);
+      if(impact){
+        vec3 delta=impactDrift(originalWP,actor-${effectStart}u,splatIndex,mod(voyage,30.),rgba,scales);
+        viewCenter+=mat3(viewMatrix)*delta;
+      }else if(actor>=65000u && actor<65011u && movementGain>.001 && (waterLayers&1u)!=0u){
+        vec3 delta=fallDrift(originalWP,actor-65000u,mod(voyage,30.),rgba,scales);
         viewCenter+=mat3(viewMatrix)*delta;
       }else if(actor==65532u && movementGain>.001){
         float sway=.019*sin(.08*originalWP.x+.15*originalWP.y+1.04719755*voyage);
@@ -143,7 +189,11 @@ export function animate(spark, mat, clock) {
     for (const { node, base, count } of display.mapping) {
       const key = node.name;
       const spans = fallsByKey.has(key)
-        ? [...(marks.ranges[key] || []), ...fallsByKey.get(key)]
+        ? [
+            ...(marks.ranges[key] || []),
+            ...fallsByKey.get(key),
+            ...(node.userData.cascades || []),
+          ]
         : marks.ranges[key];
       const water = /^(near|far|shore|flank)\d+$/.test(key);
       // Reserve a non-actor value for shared reverse terrain. The same
@@ -197,8 +247,12 @@ export function animate(spark, mat, clock) {
               : vapor
                 ? 65533
                 : 0;
-        for (const [a, b, n] of spans || [])
-          if (lo + offset >= a && lo + offset < b) id = n;
+        let source = lo + offset;
+        for (const [a, b, n, parent] of spans || [])
+          if (lo + offset >= a && lo + offset < b) {
+            id = n;
+            if (parent !== undefined) source = parent;
+          }
         if (detail) id = 65536 + node.userData.actor;
         if (key.startsWith("join")) id += 262144;
         if (node.userData.rockStart)
@@ -208,9 +262,7 @@ export function animate(spark, mat, clock) {
         if (lo >= node.userData.rockBed && lo < node.userData.ridgeEnd)
           id += 2097152;
         if (
-          (selected &&
-            lo + offset >= target.itemStart &&
-            lo + offset < target.itemEnd) ||
+          (selected && source >= target.itemStart && source < target.itemEnd) ||
           (detail && target && key === "ink-" + target.objectId)
         )
           id += 131072;

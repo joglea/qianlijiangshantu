@@ -3,6 +3,7 @@ import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
 import { prepareRecords } from "./splat-pool";
+import { addCascades } from "./cascade";
 import { prepareStrata } from "./strata";
 import villages from "./catalog.json";
 import peaks from "./peaks.json";
@@ -86,6 +87,7 @@ export async function read(key, x, range = null) {
   const ridgeCount = (records.ridges?.length || 0) / 16;
   const offset = records.range?.offset ?? 0;
   const packed = await prepareRecords(records, load);
+  const cascadeRanges = !range && addCascades(key, x, packed);
   const { n, baseEnd, bytes } = packed;
   const src = new PackedSplats({
     packedArray: new Uint32Array(packed.bytes.buffer),
@@ -100,6 +102,7 @@ export async function read(key, x, range = null) {
   });
   await mesh.initialized;
   mesh.name = key;
+  if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
@@ -536,7 +539,9 @@ export class Atlas {
               Math.min(time, queueForDisplay.get(hill.key) ?? Infinity),
             );
           }
-          if (dist < (moving ? 158 : small ? 325 : 600))
+          // Prime up to roughly two seconds of desktop sprint distance
+          // before the camera starts moving. The total budget is fixed.
+          if (dist < (moving ? 158 : small ? 325 : 740))
             add(hill.key, hill.origin, t * 160 + dist + 52, hill.count);
         }
         if (!moving) continue;
@@ -589,7 +594,7 @@ export class Atlas {
       // Reserve speculative slots for mountains even while shoreline
       // tiles and small-object requests occupy the normal queue.
       const limit =
-        innerWidth < 700 ? 5 : moving && k.startsWith("peak") ? 16 : 10;
+        innerWidth < 700 ? 5 : k.startsWith("peak") ? (moving ? 16 : 12) : 10;
       if (this.queue.has(k) || this.queue.size >= limit || started >= 5)
         continue;
       started++;
