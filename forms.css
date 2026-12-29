@@ -44,7 +44,8 @@
     padding: 7px 0;
   }
   .study button {
-    padding: 0 10px;
+    padding: 0 6px;
+    white-space: nowrap;
     flex: 1;
   }
   #studyText {

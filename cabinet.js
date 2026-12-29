@@ -78,7 +78,7 @@ export function cabinet(canvas) {
     }
     chosen = direction;
     const [w, h, d] = base.size;
-    if (base.craft && ["foot", "brush", "crest"].includes(direction)) {
+    if (base.craft && ["foot", "brush", "macro", "crest"].includes(direction)) {
       const [x, y, z] = base.crest;
       pose.canonical = false;
       pose.yaw = Math.PI;
@@ -103,6 +103,9 @@ export function cabinet(canvas) {
         fit = Math.max(14, h * 0.375, w * 0.113);
       }
       pose.span = fit *= Math.max(1, 0.88 / aspect);
+      // Keep the brush preset's zoom limits and pan anchor. Resizing
+      // and deep links must reproduce the same nine zoom-in steps.
+      if (direction === "macro") pose.span = fit * 0.8 ** 9;
       return;
     }
     const side = direction === "side" || direction === "left";

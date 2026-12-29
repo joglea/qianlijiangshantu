@@ -39,6 +39,7 @@ function preset(direction) {
     const note = {
       crest: "墨线沿峰顶和支脊转折",
       brush: "顺坡皴擦，石青与石绿叠染",
+      macro: "背坡极近景 · 皴纹与矿物色层为推演",
       foot: "坡脚灌丛与点苔 · 推演",
       back: "背坡设色 · 推演补树 " + canvas.dataset.trees + " 棵",
       side: "侧坡岩台与疏林 · 推演",
