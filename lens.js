@@ -56,6 +56,43 @@ export function orbitPose(s, ground) {
       6;
   }
   const safe = shoulder(h, floor - s.target.y, s.subjectSize ? 0.55 : 12);
+  const distance = Math.hypot(d, safe);
+  // A buried pivot can pin the dolly long before the visible face.
+  // Spend only the clearance on the current viewing ray. Keep that
+  // ray fixed, even on a slope, so zooming in and out is reversible.
+  if (!s.subjectSize && distance > s.radius && s.span < 48) {
+    const sy = safe / distance,
+      sx = (d / distance) * Math.sin(s.yaw),
+      sz = (d / distance) * Math.cos(s.yaw);
+    const spare = s.target.y + safe - ground.height(x, z) - 5;
+    if (spare > 0) {
+      const length = Math.min(14, distance * 0.24);
+      let slope = 0.15;
+      for (let k = 1; k <= 16; k++) {
+        const t = (k * length) / 16;
+        const rise =
+          ground.height(x - sx * t, z - sz * t) - s.target.y - safe + spare + 5;
+        slope = Math.max(slope, sy + rise / t);
+      }
+      const room = Math.min(length, spare / slope);
+      const mix = Math.min(1, (48 - s.span) / 34);
+      const approach =
+        room *
+        -Math.expm1((-0.38 * (distance - s.radius)) / room) *
+        mix *
+        mix *
+        (3 - 2 * mix);
+      const altitude = safe - approach * sy;
+      const lower =
+        ground.height(x - sx * approach, z - sz * approach) + 4.3 - s.target.y;
+      if (altitude >= lower)
+        return {
+          radius: distance - approach,
+          tilt: Math.atan2(safe, d),
+          axisTilt,
+        };
+    }
+  }
   if (safe === h) return basic;
-  return { radius: Math.hypot(d, safe), tilt: Math.atan2(safe, d), axisTilt };
+  return { radius: distance, tilt: Math.atan2(safe, d), axisTilt };
 }

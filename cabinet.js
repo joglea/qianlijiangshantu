@@ -47,7 +47,27 @@ export function cabinet(canvas) {
     if (!base) return span * 2.7;
     if (!base.crest)
       return Math.max(span * 2.7, 0.82 * Math.hypot(...base.size));
-    return Math.max(span * 2.7, 1.28 * Math.hypot(...base.size));
+    const diagonal = Math.hypot(...base.size);
+    const normal = Math.max(span * 2.7, 1.28 * diagonal);
+    if (pose.canonical || !fit || span >= fit * 0.72) return normal;
+    // The nearest plane of the oriented viewing volume is much less
+    // conservative than the full diagonal for a long ridge. Keep a guard
+    // for brush ends, foliage and the displacement in the strata shader.
+    const ct = Math.cos(pose.tilt);
+    const axis = [
+      ct * Math.sin(pose.yaw),
+      Math.sin(pose.tilt),
+      ct * Math.cos(pose.yaw),
+    ];
+    const target = pose.target.toArray();
+    let front = 0;
+    for (let k = 0; k < 3; k++)
+      front +=
+        (base.center[k] - target[k]) * axis[k] +
+        0.5 * base.size[k] * Math.abs(axis[k]);
+    const closest = Math.max(span * 2.7, front + diagonal * 0.12 + 3);
+    const mix = 1 - T.MathUtils.smoothstep(span / fit, 0.06, 0.72);
+    return T.MathUtils.lerp(normal, Math.min(normal, closest), mix);
   }
   function setView(direction) {
     if (!base) return;
