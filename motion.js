@@ -1,0 +1,174 @@
+import * as T from "three";
+import marks from "./motion.json";
+import movement from "./movement.glsl?raw";
+// Spark reorders the draw indices. Use the original accumulator address of
+// each splat before projection. Each 64-splat block stores a short run table.
+function texture(data, w, h, format, type) {
+  const t = new T.DataTexture(data, w, h, format, type);
+  t.magFilter = t.minFilter = T.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+export function animate(spark, mat, clock) {
+  const rows = Math.ceil(marks.data.length / 64);
+  const meta = new Float32Array(rows * 256 * 4);
+  marks.data.forEach((v, i) => meta.set(v, i * 16));
+  const attributes = texture(meta, 256, rows, T.RGBAFormat, T.FloatType);
+  const page = () =>
+    texture(
+      new Uint32Array(1024 * 128 * 4),
+      1024,
+      128,
+      T.RGBAIntegerFormat,
+      T.UnsignedIntType,
+    );
+  let index = page(),
+    version = -3,
+    revision = 0;
+  const phase = { value: 0 };
+  Object.assign(mat.uniforms, {
+    motionMap: { value: index },
+    actorTable: { value: attributes },
+    movementGain: phase,
+  });
+  const stamp = "if (viewCenter.z >= 0.0) {";
+  if (!mat.vertexShader.includes(stamp))
+    throw Error("Unexpected Spark centre projection");
+  mat.vertexShader = mat.vertexShader
+    .replace("void main() {", movement + "\nvoid main() {")
+    .replace(
+      stamp,
+      `
+   vec3 originalWP=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
+   uint actor=motionId(splatIndex);
+   bool endStroke=(actor&524288u)!=0u;
+   bool splitBody=(actor&1048576u)!=0u;
+   if(endStroke && (detailPixels<=0. || -viewCenter.z>1200.))return;
+   bool refined=false;
+   if ((movementGain>.001 || banks>.001 || art>.001) && (!isOrthographic || detailPixels>0.) && -viewCenter.z < 3400.) {
+      // Preserve every splat in the selected interval, including crew.
+      // Carry the near-field mask across an orbit-to-flight handoff.
+      // Direct flight entries use their surveyed paths without a mask.
+      if ((actor&262144u)!=0u || actor==65533u) rgba.a*=sceneBlend;
+      if(guardDepth>.0 && (actor&131072u)==0u){
+         float keepWater=actor==1u?1.-smoothstep(.52,1.32,abs(originalWP.y)):0.;
+         rgba.a*=max(keepWater,smoothstep(guardDepth*guardCore,guardDepth,-viewCenter.z));
+      }
+      refined=(actor&65536u)!=0u;
+      actor=actor&65535u;
+      if(movementGain>.001 && actor!=0u && actor<65533u){
+         vec3 shift=drift3D(originalWP,actor,voyage);
+         viewCenter+=mat3(viewMatrix)*shift*movementGain;
+      }
+   }
+   ` + stamp,
+    );
+  const render = spark.onBeforeRender;
+  let batch = 0;
+  spark.onBeforeRender = function (...args) {
+    render.apply(this, args);
+    const display = spark.display;
+    const mapping =
+      display.mappingVersion + "|" + (mat.userData.subject?.objectId || "");
+    if (mapping === version) return;
+    version = mapping;
+    if (display.numSplats > index.image.data.length * 16) {
+      const rows = Math.ceil(display.numSplats / 65536);
+      index.dispose();
+      index = texture(
+        new Uint32Array(rows * 1024 * 4),
+        1024,
+        rows,
+        T.RGBAIntegerFormat,
+        T.UnsignedIntType,
+      );
+      mat.uniforms.motionMap.value = index;
+    }
+    const table = index.image.data;
+    table.fill(0);
+    batch = 0;
+    for (const { node, base, count } of display.mapping) {
+      const key = node.name;
+      const spans = marks.ranges[key];
+      const water = /^(near|far|shore|flank)\d+$/.test(key);
+      // Reserve a non-actor value for shared reverse terrain. The same
+      // accumulator lookup already distinguishes the shore and water.
+      const slope = /^(rock|distant)\d+$/.test(key);
+      const vapor = /^mist\d+$/.test(key);
+      const mountain = /^(peak|ridge|join)\d+$/.test(key);
+      const detail = node.userData.fine;
+      const target = mat.userData.subject;
+      const selected = target && key === target.objectKey;
+      if (
+        !spans &&
+        !water &&
+        !slope &&
+        !mountain &&
+        !vapor &&
+        !detail &&
+        !selected
+      )
+        continue;
+      const offset = node.userData.motionOffset || 0;
+      const limits = new Set([0, count]);
+      if (node.userData.rockStart) limits.add(node.userData.rockStart);
+      if (selected)
+        for (const mark of [target.itemStart, target.itemEnd])
+          if (mark > offset && mark < offset + count) limits.add(mark - offset);
+      for (const [a, b] of spans || []) {
+        if (a > offset && a < offset + count) limits.add(a - offset);
+        if (b > offset && b < offset + count) limits.add(b - offset);
+      }
+      const edges = [...limits].sort((a, b) => a - b);
+      for (let i = 0; i < edges.length - 1; i++) {
+        const lo = edges[i],
+          hi = edges[i + 1];
+        let id = water
+          ? 1
+          : slope
+            ? 65535
+            : mountain
+              ? 65534
+              : vapor
+                ? 65533
+                : 0;
+        for (const [a, b, n] of spans || [])
+          if (lo + offset >= a && lo + offset < b) id = n;
+        if (detail) id = 65536 + node.userData.actor;
+        if (key.startsWith("join")) id += 262144;
+        if (node.userData.rockStart)
+          id += lo >= node.userData.rockStart ? 524288 : 1048576;
+        if (
+          (selected &&
+            lo + offset >= target.itemStart &&
+            lo + offset < target.itemEnd) ||
+          (detail && target && key === "ink-" + target.objectId)
+        )
+          id += 131072;
+        const stop = base + hi;
+        if (id && !slope && !mountain && !vapor) batch++;
+        for (let p = base + lo; p < stop; p = (p & ~63) + 64) {
+          let start = (p >> 6) * 4,
+            j = start;
+          if ((p & 63) !== 0) {
+            while (j < start + 4 && table[j]) j++;
+            if (j === start + 4) throw Error("Too many motion intervals");
+          }
+          table[j] = (id << 8) + (p & 63) + 1;
+        }
+      }
+    }
+    index.needsUpdate = true;
+    revision++;
+  };
+  return {
+    gain: phase,
+    status: () => ({
+      time: clock.value,
+      gain: phase.value,
+      ranges: batch,
+      revision,
+    }),
+  };
+}

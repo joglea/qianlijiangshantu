@@ -1,0 +1,155 @@
+"""Cross-check the three deliverables against the active web build."""
+from pathlib import Path
+from hashlib import sha256
+from collections import Counter
+import zipfile,json
+def read(file):
+    return json.loads(Path(file).read_text(encoding='utf8'))
+def digest(path):
+    h=sha256()
+    with path.open('rb') as f:
+        for block in iter(lambda:f.read(2**20),b''):h.update(block)
+    return h.hexdigest()
+def archive(path):
+    return zipfile.ZipFile(path,'r')
+web=Path('千里江山图-静态网页.zip')
+models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
+source=Path('千里江山图-工程与原卷.zip')
+with archive(web) as site,archive(models) as ply,archive(source) as dev:
+    data=site.read('register/items.json')
+    assert data==dev.read('public/register/items.json')==Path('public/register/items.json').read_bytes()
+    assert dev.read('六类物件-近景对照.html')==Path('六类物件-近景对照.html').read_bytes()
+    assert dev.read('README.md')==Path('README.md').read_bytes()
+    assert dev.read('近飞复查清单.csv')==Path('近飞复查清单.csv').read_bytes()
+    contacts=json.loads(dev.read('checks/v8/feet.json'))
+    checklist=json.loads(site.read('register/passes/data.json'))
+    assert len(checklist)==104
+    assert {o['id'] for o in checklist}==set(json.loads(dev.read('v7-blocked.json')))
+    for o in checklist:
+        for suffix in ['-7','-8','-ink']:
+            name='register/passes/'+o['id']+suffix+'.webp'
+            assert site.getinfo(name).file_size>200 and site.read(name)==dev.read('public/'+name)
+    assert json.loads(dev.read('checks/ply-check.json'))['files']==128
+    assert len(json.loads(dev.read('checks/v8/mountains.json')))==128
+    assert len(json.loads(dev.read('motion.json'))['data'])==2410
+    for key in ['before/record','after/record','motion-test','overview','final','focus']:
+        assert json.loads(dev.read('checks/v8/'+key+'.json'))['passed']
+    assert len(json.loads(dev.read('checks/v8/sight.json')))==2705
+    assert all(max(a[1] for a in view)<=.52 for view in json.loads(dev.read('checks/v8/sight.json')).values())
+    assert len(contacts['samples'])==2502 and all(not t['outside'] for t in contacts['summary'].values())
+    assert dev.read('山林近飞-同机位对照.html')==Path('山林近飞-同机位对照.html').read_bytes()
+    assert len([n for n in site.namelist() if n.startswith('atlas/shore') and n.endswith('.gsz')])==36
+    for key in ('contacts','paired','focus','ledge'):
+        assert json.loads(dev.read('checks/v7/'+key+'.json'))['passed']
+    for name in ['stems','stems-west','banks','shores','groups']:
+        assert dev.read(name+'.txt')==Path(name+'.txt').read_bytes()
+    assert dev.read('catalog.json')==Path('catalog.json').read_bytes()
+    for fn in ('items.csv','items.json','review.json','review.csv'):
+        assert dev.read('public/register/'+fn)==site.read('register/'+fn)
+    for item in (Path('dist').rglob('*')):
+        if item.is_file():
+            assert site.read(item.relative_to('dist').as_posix())==item.read_bytes()
+    assert {i.filename[7:]:i.CRC for i in dev.infolist() if i.filename.startswith('public/atlas/')}=={i.filename:i.CRC for i in site.infolist() if i.filename.startswith('atlas/')}
+    records=json.loads(data)['items']
+    assert site.getinfo('forms.html').file_size>1000
+    assert len(json.loads(dev.read('mineral.json')))==256*12*3
+    assert json.loads(dev.read('checks/v9/valleys.json'))['passed']
+    assert dev.read('checks/v9/v8-poses.json')==dev.read('checks/v9/v9-poses.json')
+    assert dev.read('checks/v9/wide-valleys.jpg')==Path('checks/v9/wide-valleys.jpg').read_bytes()
+    assert dev.read('checks/v9/geometry.json')==Path('checks/v9/geometry.json').read_bytes()
+    for key in ['geometry','turns','approach','inspection','plates','v9/report','v10/report']:
+        assert json.loads(dev.read('checks/v10/'+key+'.json'))['passed']
+    assert dev.read('checks/v10/geometry.json')==Path('checks/v10/geometry.json').read_bytes()
+    assert dev.read('checks/v10/flight.jpg')==Path('checks/v10/flight.jpg').read_bytes()
+    for path in ['v11-notes.md','lens.js','main.js','gorges.py','gorges.json','gestures11.mjs','zoom-pair.mjs','zoom-live.mjs','zoom-sweep.mjs','zoom-proof.mjs','clearance11.mjs','landscape11.mjs','checks/v11/proof.json','checks/v11/zoom.jpg','checks/v11/rock.jpg','checks/v11/valley.jpg']:
+        assert dev.read(path)==Path(path).read_bytes()
+    for key in ['gorges','approach','gestures','proof','pair','inspection','clearance','after/landscape','after/zoom']:
+        assert json.loads(dev.read('checks/v11/'+key+'.json'))['passed']
+    for path in ['v12-notes.md','main.js','atlas.js','renderer.js','cabinet.js','movement.glsl','motion.js','craft-worker.js','filaments.js','closeup.js','close-index.py','close-index.json','seams.py','turn12.mjs','audit12.mjs','detail12.mjs','proof12.mjs','checks/v12/proof.json','checks/v12/close.jpg','checks/v12/slopes.jpg','checks/v12/timber.jpg','checks/v12/leaf.jpg','checks/v12/source.jpg','checks/v12/angles.jpg','source12.mjs','angles12.mjs']:
+        assert dev.read(path)==Path(path).read_bytes()
+    import gzip
+    for name in ['inspection','audit','runs','relief','gestures','turn','after/record','motion-test','clearance']:
+        path='checks/v13/'+name+'.json'
+        assert dev.read(path)==Path(path).read_bytes() and json.loads(dev.read(path))['passed'],name
+    runs=json.loads(dev.read('checks/v13/runs.json'))
+    assert len(runs['transitions'])==133 and len(runs['direct'])==104
+    assert max(t['movement'] for t in runs['transitions'].values())<1e-4
+    d13=json.loads(dev.read('checks/v13/audit.json'))
+    assert len(d13['records'])==2511 and not d13['summary']['capped']
+    for path in ['rock-grain.js','motion.js','pigment.glsl','renderer.js','filaments.js','main.js','atlas.js','lens.js','closeup.js','v13-notes.md','checks/v13/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes()
+    def checked12(key):
+        payload=json.loads(dev.read('checks/v12/'+key+'.json'))
+        assert payload.get('passed'),key
+        return payload
+    d12=checked12('audit')
+    index12={entry[0]:entry for records in json.loads(dev.read('close-index.json')).values() for entry in records}
+    assert len(index12)==2511 and set(index12)==set(d12['records'])
+    assert d12['summary']['capped']==[] and d12['summary']['hull']==58 and d12['summary']['animated']==2339
+    assert all(r['count']>0 and r['actor']==index12[i][9] for i,r in d12['records'].items())
+    assert checked12('seams')['summary']['covered']==128
+    assert len(gzip.decompress(site.read('atlas/meeting.gsz')))==3456*3840
+    assert any(name.startswith('assets/craft-worker-') and name.endswith('.js') for name in site.namelist())
+    assert len(checked12('gestures')['tests'])==8 and len(checked12('turn')['turns'])==4
+    assert len(checked12('proof')['matched'])==19
+    assert checked12('clearance')['ok']==26624
+    assert json.loads(dev.read('checks/v12/after-sweep.json'))['summary']['downshifts']==0
+    assert checked12('inspection')['passed']
+    def layersMatch(row):
+        return row['detail']==sum(d12['records'][i]['count'] for i in row['sets'])
+    assert all(layersMatch(row) for row in checked12('after/record')['views'].values())
+    assert all(layersMatch(row) for row in json.loads(dev.read('checks/v8/after/record.json'))['shots'].values())
+    for t in checked12('turn')['turns'].values():
+        assert len(t)==9 and all(layersMatch(row) for row in t)
+    zoom=json.loads(dev.read('checks/v11/proof.json'))['summary']
+    assert zoom['current']['samples']==zoom['pre']['samples']==29064
+    assert zoom['current']['downshifts']==zoom['current']['missed']==0
+    assert zoom['ground']['samples']==zoom['ground']['ok']==26624 and zoom['ground']['lowest']>0
+    assert zoom['gaps'][1]==0 and zoom['orbitMin'][1]>0 and zoom['fullPoses']==64
+    layers=json.loads(dev.read('gorges.json'))
+    assert layers==json.loads(dev.read('checks/v11/gorges.json'))['counts']
+    result=json.loads(dev.read('checks/results.json'))
+    assert sum(layers.values())==result['gorges'] and result['splats']==65826409+result['gorges']
+    import gzip
+    for name,n in layers.items():
+        raw=gzip.decompress(site.read('atlas/'+name+'.gsp'))
+        assert len(raw)==16*n and 0 not in raw[12*n:15*n] and 0 not in raw[3*n:4*n]
+    assert site.read('passages.html')==dev.read('public/passages.html')
+    summary=json.loads(dev.read('checks/v10/geometry.json'))['summary']
+    assert summary['old']==json.loads(dev.read('checks/v9/geometry.json'))['summary']['new']
+    assert summary['before']['p99']>summary['after']['p99']
+    assert json.loads(dev.read('checks/results.json'))['summits']==summary['new']==json.loads(dev.read('checks/ply-check.json'))['gaussians']
+    for path in ['README.md','v9-notes.md','v10-notes.md','brushwork.py','probes.py','peak-probes.json','atlas.js','pigment.glsl','cabinet.js','renderer.js','forms.js','forms.html','motion.js','mineral.json','valleys.py']:
+        assert dev.read(path)==Path(path).read_bytes()
+    for key in ['geometry','turns','before','inspection']:
+        assert json.loads(dev.read('checks/v9/'+key+'.json'))['passed']
+    looked=json.loads(dev.read('checks/v10/turns.json'))['views']
+    mountain={o['id']:o['model'] for o in records if o['type']=='M'}
+    assert len(looked)==len(mountain)==128 and all(r['count']==mountain[r['id']]['count'] and len(r['views'])==3 for r in looked)
+    with archive(Path('千里江山图-128处独立山峰-3DGS-PLY.zip')) as mountains:
+        offsets=json.loads(mountains.read('positions.json'))
+        assert len(offsets)==128
+        for x in offsets:
+            k=x['id']
+            assert mountain[k]['count']==x['gaussians']
+            assert mountains.getinfo(x['file']).file_size>68*x['gaussians']
+            for folder,face in [('v8-back','back'),('v8-side','side'),('v9-turn','side'),('v9-back','back'),('v10-turn','side'),('peaks','back'),('peaks','front'),('peaks','source')]:
+                file='register/'+folder+'/'+k+'-'+face+'.webp'
+                assert site.getinfo(file).file_size>300
+                assert site.read(file)==dev.read('public/'+file)
+    singles={o['id']:o for o in records if o['scope']=='单件' and o['type'] in 'THKBPQ'}
+    objects=json.loads(ply.read('positions.json'))
+    assert set(singles)=={o['id'] for o in objects}
+    for obj in objects:
+        ref=singles[obj['id']]
+        assert ref['box']==obj['box'] and ref['confidence']==obj['confidence']
+        assert obj['gaussians']<=ref['model']['count']
+        assert sha256(ply.read(obj['file'])).hexdigest()==obj['sha256']
+    for name in ('results','six','six-ply','small/test','flight','folio','mountain-views','v6-proof','v6-visual'):
+        assert json.loads(dev.read('checks/'+name+'.json'))['passed']
+    assert json.loads(dev.read('checks/package.json.txt'))['sha256']==digest(web)
+    counts=Counter(o['type'] for o in singles.values())
+stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
+report={'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
+Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
+print(report)

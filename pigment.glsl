@@ -1,0 +1,159 @@
+// Estimated conditional mean of a point inside the projected Gaussian. It
+// interpolates across the footprint and stays in world units as the camera moves.
+in vec3 brushWorld;
+flat in vec4 brushWeights;
+uniform sampler2D paperNoise;
+uniform float voyage;
+uniform float detailPixels;
+float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
+// A broken colour field evaluated in the actual splat tangent plane.
+ // Three crossing axes keep one-dimensional streaks off edge-on rock.
+vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
+  vec2 r=vec2(.74*p.x+.65*p.z,p.y+.21*p.x-.34*p.z);
+  vec2 s=vec2(.87*p.z-.49*p.x,p.y-.16*p.z+.19*p.x);
+  float fold=moss(r*.32)+.71*moss(s*.39);
+  float bend=moss(s*.91+.83*fold)+.43*moss(.95*r);
+  float grove=moss(vec2(1.66*r.x+.37*r.y+1.33*fold+.19*bend,r.y*.18));
+  float wash=moss(s*vec2(1.23,.46)-.88*bend)+.38*grove;
+  float brush=moss(vec2(2.58*s.x+.78*grove+1.1*fold,s.y*.38-.3*bend));
+  float ridge=smoothstep(.28,.49,brush)*smoothstep(-.16,.37,grove+.44*wash);
+  float dry=.055*wash+.045*grove+.018*bend-.116*ridge;
+  float mid=1.-smoothstep(.092,.53,pitch);
+  float narrow=1.-smoothstep(.016,.095,pitch);
+  float grit=moss(4.61*r+.52*wash)+.61*moss(5.23*s-.84*grove);
+  float groove=moss(vec2(8.11*r.x+2.*fold,1.35*r.y+1.15*wash))+.38*moss(s*5.);
+  float thread=smoothstep(.36,.55,groove)*smoothstep(-.17,.42,wash);
+  float chip=moss(r*17.37+.41*bend)+.64*moss(s*23.1);
+  float fine=moss(48.7*r+vec2(fold,grove))-.23*moss(27.*s);
+  float tip=(1.-smoothstep(.006,.035,pitch))*.052*fine;
+  float grain=mid*(.074*grit+.042*groove-.092*thread)+narrow*(.087*chip+tip);
+  // Fine granular inclusions and thread-like touches at flying distance.
+  // Filter them by object-space pixel footprint before minification.
+  if(narrow>.001){
+    float cut=moss(vec2(17.3*s.x+5.4*fold+1.35*grove,6.7*s.y+1.33*bend)) + .52*moss(14.82*r);
+    float touch=smoothstep(.26,.47,cut)*smoothstep(.0,.37,groove+.27*fold+.1);
+    grain+=narrow*(.051*cut-.105*touch+.029*grit);
+  }
+  // At very close range the final footprint can cover dozens of pixels.
+  // Use the conditional 3D position for split bristles and narrow bright
+  // mineral edges. Derivative filtering keeps the finer bands out of the
+  // distance and prevents them from being stretched in screen space.
+  float local=1.-smoothstep(.041,.152,pitch);
+  if(local>.001){
+    vec2 stone=vec2(.79*r.x+.48*s.x,.92*s.y-.31*r.x);
+    float curl=moss(1.21*stone+.4*grove)+.44*moss(2.19*s+.6*bend);
+    float slant=3.61*stone.x+1.02*stone.y+1.4*curl+.37*wash;
+    float arch=.73*stone.y-.18*s.x+.34*curl;
+    float flow=moss(vec2(slant,arch))+.34*moss(vec2(slant*1.93,arch*2.17));
+    float line=flow+.16*grove-.084;
+    float width=.038+min(.26,1.67*pitch);
+    float dark=1.-smoothstep(.004,width,abs(line));
+    float lit=1.-smoothstep(.004,width,abs(line+.107));
+    float broken=smoothstep(-.16,.34,curl+.29*bend);
+    float vein=(.092*lit-.163*dark)*broken;
+    float stipple=moss(stone*vec2(18.7,11.1)+vec2(1.39*flow,.72*grove));
+    float hair=moss(vec2(7.6*slant+.61*stipple,6.2*arch+.41*grit));
+    float veryNear=1.-smoothstep(.007,.036,pitch);
+    float dusty=stipple*.092+hair*.069-.117*smoothstep(.28,.52,hair)*broken;
+    if(veryNear>.001){
+      // Additional real-space grit beyond the first wash. Use separated
+      // coordinates so that steep banks do not smear along a single axis.
+      float powder=moss(54.7*s+vec2(.83*grit,.58*hair))+.61*moss(82.4*r+flow);
+      dusty+=.115*powder+.055*moss(vec2(127.6*stone.x+hair,81.7*stone.y+flow));
+    }
+    grain+=local*(vein+veryNear*dusty);
+  }
+  // A third, transverse cut breaks up grazing streaks on the reverse
+  // slope. The paired light and dark lips follow the actual 3D surface.
+  float nearRock=1.-smoothstep(.019,.088,pitch);
+  if(nearRock>.001 && detailPixels>0.){
+    vec2 crossCut=vec2(.71*p.x-.48*p.z+.45*p.y, .44*p.x+.83*p.z+.19*p.y);
+    float fault=moss(crossCut*vec2(1.98,3.11)+vec2(.58*fold,.61*bend));
+    float facet=moss(s*vec2(2.68,1.24)+.7*fault)+.48*fault;
+    float split=facet+.14*wash-.063;
+    float band=.028+clamp(pitch*1.84,.006,.115);
+    float rim=smoothstep(-.21,.36,grove-.32*bend);
+    float notch=1.-smoothstep(.002,band,abs(split));
+    float lip=1.-smoothstep(.002,band*.84,abs(split+.088));
+    float crumb=moss(8.96*crossCut+.57*facet)+.45*moss(14.41*s-.51*wash);
+    grain+=nearRock*(.086*fault+.045*facet+.084*crumb+(.085*lip-.153*notch)*rim);
+  }
+  float granite=dry+grain;
+  float pressure=smoothstep(.066,.31,c.g);
+  vec3 glaze=vec3(-.011,.006,.018)*mid*grit;
+  return max(vec3(0.),c+(granite+glaze)*(.46+.54*pressure)*(1.-small*.64));
+}
+vec3 pigment(vec3 p,vec3 c,vec4 w){
+  float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  if(w.w>.005 && w.x>.005)return mix(c,stoneInk(p,c,w.y,footprint),w.x*w.w);
+  if(w.x<.006)return c;
+  float grain=0.;
+  // Crossing ink contours lie in a 3D coordinate field. Neither the position
+  // nor the scale is locked to the screen, even for edge-on splats.
+  vec2 a=vec2(.94*p.x+.37*p.z,p.y+.43*p.z-.11*p.x);
+  vec2 b=vec2(p.z-.34*p.y+.17*p.x,p.y-.48*p.x);
+  float A=moss(.14*a)+.54*moss(.27*b);
+  float B=moss(.72*a+1.86*A)+.45*moss(.88*b);
+  float C=moss(3.54*b+.75*B)+.54*moss(6.2*a);
+  float D=moss(14.21*a)+.57*moss(18.78*b);
+  float stripe=moss(vec2(a.x*1.23+.157*a.y+.53*B,a.y*.16));
+  float ink=smoothstep(.27,.498,stripe)*smoothstep(.0,.38,B+.21);
+  float rock=.090*B+.083*stripe+.054*C+.034*D-.089*ink;
+  // Narrow mineral bands wind across a cut slope. Use the conditional
+  // world position, so a pigment fleck stays on the same stone in flight.
+  // Suppress subpixel grooves before they turn into flickering lines.
+  float closeFade=smoothstep(.56,.94,w.x)*smoothstep(.8,14.,p.y)*(1.-w.y);
+  if(closeFade>.002){
+    float ledge=.42*p.y+.19*p.z-.12*p.x+1.95*A+.63*B;
+    vec2 layer=vec2(.53*p.x+.31*p.z,ledge);
+    float veins=moss(vec2(1.14*layer.x+.36*ledge+1.8*A,layer.y*.31+.5*B));
+    float cut=moss(vec2(layer.x*.61+.47*B,layer.y*3.17+.65*A+.2*veins));
+    float contour=abs(cut+.25*veins-.08);
+    float edge=1.-smoothstep(.016,.11,contour);
+    float core=smoothstep(-.09,.27,veins+.35*B);
+    float mica=moss(vec2(24.*layer.x+3.*C,17.*ledge+1.7*B));
+    float powder=moss(39.*b+vec2(3.*C,2.*D));
+    rock+=closeFade*(.081*veins+.051*cut+core*(.026-.089*edge)+.034*mica+.023*powder);
+  }
+  float timber=.026*B+.029*C+.047*D+.037*moss(a.yx*vec2(6.,.45));
+  // Fine, view-stable fibres on trunks, joinery and vessels. Fade them before
+  // their wavelength falls below two pixels on the projected surface.
+  float closeGrain=w.y*(1.-smoothstep(.012,.076,footprint));
+  if(closeGrain>.002){
+    vec2 fibre=vec2(15.*a.x+8.*b.x+1.12*B+.7*C,1.07*a.y+.41*D);
+    float bark=moss(fibre)+.44*moss(fibre*1.77)* (1.-smoothstep(.01,.032,footprint));
+    timber+=closeGrain*(.069*bark+.025*moss(21.*b)-.026*smoothstep(.26,.55,bark));
+    float closeStep=1.-smoothstep(.005,.025,footprint);
+    if(closeStep>.001 && detailPixels>0.){
+      // Fine paired ink edges, with sparse grains fixed to the timber.
+      vec2 wood=vec2(.78*a.x-.65*b.x+.23*a.y,.53*b.y+.48*a.y-.24*a.x);
+      float vein=moss(wood*vec2(34.,9.)+vec2(bark+.37*D,.77*B))+.36*moss(59.*a+.68*D);
+      float nick=smoothstep(.02,.36,D+.6*bark)*(1.-smoothstep(.04,.175,abs(vein-.04)));
+      float grit=moss(91.*b+.8*C)+.62*moss(64.*a-.5*vein);
+      timber+=closeGrain*closeStep*(.065*vein-.06*nick+.041*grit);
+      float dryNib=1.-smoothstep(.002,.011,footprint);
+      if(dryNib>.001){
+        float tooth=moss(vec2(54.*wood.x,26.*wood.y)+vec2(.39*D,.56*bark));
+        float cut=tooth+.32*vein+.18*C;
+        float slit=1.-smoothstep(.016,.115,abs(cut-.19));
+        float lip=1.-smoothstep(.015,.11,abs(cut-.045));
+        timber+=dryNib*(.067*tooth+(.035*lip-.064*slit)*smoothstep(-.12,.42,vein+.34*D));
+      }
+    }
+  }
+  grain=mix(rock,timber,w.y);
+  if(w.z>0.001){
+    vec2 river=p.xz;
+    float flow=.021*river.x+.076*river.y+.47*sin(.052*river.x);
+    float phase=river.y*.71+sin(.71*river.x)*.125+1.8*A+.29*sin(.837758*voyage+flow);
+    vec2 current=vec2(.72*sin(.6283185*voyage),.66*cos(.837758*voyage));
+    float wash=moss(vec2(river.x*.32,river.y*1.7)+current);
+    float curl=.22*sin(.31*river.x+.47*river.y-.837758*voyage);
+    float thread=cos(2.7*river.y+1.95*sin(flow)+.125*river.x+curl-1.675516*voyage);
+    float glint=smoothstep(.918,1.,thread)*smoothstep(-.14,.36,moss(vec2(.125*river.x+current.x,river.y*.73)));
+    float sheen=smoothstep(.79,1.,cos(phase*5.1+.51*B));
+    float ripple=sin(phase*2.75)*.011+.062*wash+.047*sheen*smoothstep(.05,.35,C)+.021*D;
+    grain=mix(grain,ripple+.083*glint+.014*thread,w.z);
+  }
+  return max(c+w.x*grain*(.56+smoothstep(.1,.5,c.g)*.58),vec3(.0));
+}

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#142f2c" />
+    <title>全卷图录 · 千里江山图</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <a id="brand" href="./" aria-label="返回千里江山图三维网页"
+        ><span>千里江山图</span><b>图<br />录</b></a
+      >
+      <nav id="chapters" aria-label="按景筛选"></nav>
+      <a class="back" href="./"
+        ><svg><path d="m11 5-7 7 7 7M4 12h16" /></svg>返回入画</a
+      >
+    </header>
+    <main>
+      <section class="desk">
+        <div id="stage">
+          <canvas
+            id="scan"
+            aria-label="高清原画，可拖动缩放，点标记选取物件"
+          ></canvas>
+          <canvas
+            id="solo"
+            aria-label="独立三维高斯模型，拖动环绕，滚轮推拉"
+            hidden
+          ></canvas>
+          <div id="switch">
+            <button id="original" aria-pressed="true">原卷标注</button>
+            <button id="isolated" aria-pressed="false">
+              <svg>
+                <path
+                  d="m12 2 9 5v10l-9 5-9-5V7zm0 10 9-5m-9 5L3 7m9 5v10"
+                /></svg
+              >单件环看
+            </button>
+          </div>
+          <button
+            id="marks"
+            class="glass"
+            aria-label="显示或隐藏标注"
+            title="显示或隐藏标注"
+            aria-pressed="true"
+          >
+            <svg>
+              <path d="M2 12q10-16 20 0-10 16-20 0Z" />
+              <circle cx="12" cy="12" r="3" />
+              <path class="off" d="m3 3 18 18" />
+            </svg>
+          </button>
+          <button id="spin" class="glass" aria-pressed="false" hidden>
+            自动旋转
+          </button>
+          <div id="facets" hidden class="glass" aria-label="物件视角">
+            <button data-view="front">正面</button>
+            <button data-view="side">侧面</button>
+            <button data-view="back">背坡</button>
+          </div>
+          <div id="tip" role="status">正在展卷</div>
+          <div id="viewTools">
+            <div class="glass steps">
+              <button id="prev" title="上一件" aria-label="上一件">
+                <svg><path d="m15 5-7 7 7 7" /></svg>
+              </button>
+              <span id="pos"></span>
+              <button id="next" title="下一件" aria-label="下一件">
+                <svg><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            </div>
+            <div class="glass zoom">
+              <button id="minus" aria-label="缩小">
+                <svg><path d="M5 12h14" /></svg>
+              </button>
+              <button id="reset" title="回到选中物件" aria-label="回到选中物件">
+                <svg>
+                  <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+              <button id="plus" aria-label="放大">
+                <svg><path d="M5 12h14M12 5v14" /></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="overview">
+          <div class="meta">
+            <span>卷尾</span><span id="place"></span><span>卷首</span>
+          </div>
+          <div
+            id="map"
+            title="点击或拖动定位原卷"
+            role="slider"
+            tabindex="0"
+            aria-label="原卷位置"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <i id="window"></i>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <div id="selected">
+          <div class="kicker">
+            <span id="code"></span><span id="kind"></span
+            ><span id="status"></span>
+          </div>
+          <div class="subject">
+            <h1 id="name"></h1>
+            <a id="locate" href="./"
+              >入景查看<svg><path d="M5 19 19 5M6 5h13v13" /></svg
+            ></a>
+          </div>
+          <div id="numbers"></div>
+          <div id="info"></div>
+          <div id="detailsMenu" hidden>
+            <span id="basis"></span>
+            <button id="siblings"></button>
+            <a id="flyInto">近飞 ↗</a>
+          </div>
+          <div id="mountainMenu" hidden>
+            <a id="gridLink" href="./mountains.html">总览</a>
+            <button id="onlyPeaks">只看山峰</button>
+            <a id="rearScene">背坡环绕</a>
+            <a id="mountainFlight">贴山飞行 ↗</a>
+          </div>
+        </div>
+        <div class="filter">
+          <div class="heading">
+            <h2>物件索引 <span id="total"></span></h2>
+            <a
+              class="download"
+              href="./register/items.csv"
+              download="千里江山图-全卷物件清单.csv"
+              ><svg><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+              >导出全卷</a
+            >
+          </div>
+          <label
+            ><svg>
+              <circle cx="10" cy="10" r="6.8" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              type="search"
+              id="search"
+              spellcheck="false"
+              placeholder="搜索名称、编号或景名"
+              aria-label="搜索名称、编号或景名"
+          /></label>
+          <div class="fields">
+            <select id="category" aria-label="物件类别"></select
+            ><select id="mode" aria-label="建模状态"></select
+            ><button id="clear" title="清空筛选">重置</button>
+          </div>
+        </div>
+        <div id="results" aria-label="物件列表"></div>
+        <div class="fineprint">
+          <a href="./credits.txt" target="_blank" rel="noopener"
+            >原卷与来源 ↗</a
+          >
+          <a href="./review.html">原卷复核 · 1,241 件 ↗</a>
+        </div>
+      </aside>
+    </main>
+    <script type="module" src="./folio.js"></script>
+  </body>
+</html>

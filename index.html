@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#162d28" />
+    <title>千里江山图 · 入画</title>
+    <link rel="icon" href="data:," />
+    <link
+      rel="preload"
+      href="./brush.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+  </head>
+  <body class="intro">
+    <canvas id="land" aria-label="千里江山图 三维高斯场景"></canvas>
+    <div id="loading" role="status">
+      <div>千里江山图</div>
+      <span id="loadMsg">正在展卷</span><i></i>
+    </div>
+    <main>
+      <header>
+        <button id="nav" title="全卷目录" aria-label="全卷目录">
+          <svg viewBox="0 0 28 22"><path d="M2 4h23M2 11h16M2 18h23" /></svg
+          >全卷目录
+        </button>
+        <button id="nearby" title="近观山水" aria-label="近观山水">
+          <svg>
+            <circle cx="10.5" cy="10.5" r="7.2" />
+            <path d="M16 16l5 5M7 11.5l2.4-2.8 1.9 2.3 1.4-1.4 1.6 2.4" /></svg
+          >近观
+        </button>
+        <button id="folio" title="查看原卷物件图录">
+          <svg><path d="M4 3h16v18H4zM8 3v18M12 8h4m-4 4h4" /></svg>图录
+        </button>
+        <div class="tools">
+          <button id="raw" title="正交视角 · 原画取色" aria-pressed="false">
+            <svg>
+              <circle cx="12" cy="12" r="8.6" />
+              <path
+                d="M12 3.4a8.6 8.6 0 0 0 0 17.2z"
+                fill="currentColor"
+              /></svg
+            >原色对照
+          </button>
+          <i></i>
+          <button id="help" aria-label="操作指南" title="操作指南">
+            <svg>
+              <circle cx="12" cy="12" r="8.8" />
+              <path d="M12 11v5M12 7.6v.35" />
+            </svg>
+          </button>
+          <button id="hide" aria-label="隐藏界面" title="隐藏界面 H">
+            <svg>
+              <path d="M2 12Q12-1 22 12Q12 25 2 12Z" />
+              <circle cx="12" cy="12" r="3.3" />
+            </svg>
+          </button>
+          <button id="full" title="全屏" aria-label="全屏">
+            <svg><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6" /></svg>
+          </button>
+        </div>
+      </header>
+      <a id="objectLink" hidden></a>
+      <div class="title">
+        <div class="inscription">
+          <span>北宋</span><b></b><span>王希孟</span
+          ><em aria-hidden="true">希<br />孟</em>
+        </div>
+        <h1>千里江山图</h1>
+      </div>
+      <div id="caption"><small id="vol"></small><span id="chapter"></span></div>
+      <div class="tip" id="guidance"></div>
+      <div id="touch">
+        <div id="pad" aria-label="拖动飞行"><b></b></div>
+        <div>
+          <button id="up" aria-label="上升">↑</button
+          ><button id="down" aria-label="下降">↓</button>
+        </div>
+      </div>
+      <footer>
+        <div id="bar">
+          <div class="controls">
+            <button id="play" aria-label="播放" title="播放或暂停（空格）">
+              <svg class="playIcon">
+                <path d="M7 4.5 20 12 7 19.5Z" fill="currentColor" /></svg
+              ><svg class="pauseIcon">
+                <path d="M8 5v14M16 5v14" style="stroke-width: 3" />
+              </svg>
+            </button>
+            <button id="rev" title="倒放" aria-label="倒放">
+              <svg>
+                <path d="M12 6 3 12l9 6zm9 0-9 6 9 6z" fill="currentColor" />
+              </svg>
+            </button>
+            <span id="time">00:00</span><span class="sep">/</span
+            ><span class="duration">00:30</span>
+          </div>
+          <div class="cue">
+            <svg id="mouse">
+              <rect x="5.6" y="1.5" width="12.8" height="20" rx="6.4" />
+              <path d="M12 6v4" /></svg
+            ><span id="hint">滚动展卷 · 拖动环视</span>
+          </div>
+          <div class="modes">
+            <button id="story" aria-pressed="true" title="回到展卷镜头">
+              <svg>
+                <path
+                  d="M2 6q5-2 10 0 5-2 10 0v13q-5-2-10 0-5-2-10 0zm10 0v13"
+                /></svg
+              >展卷
+            </button>
+            <button id="orbit" aria-pressed="false" title="360° 环绕">
+              <svg>
+                <ellipse
+                  cx="12"
+                  cy="12"
+                  rx="10"
+                  ry="5.1"
+                  transform="rotate(-25,12,12)"
+                />
+                <circle cx="12" cy="12" r="3.3" />
+                <path d="m3 11 1-4 4 1" /></svg
+              >环绕
+            </button>
+            <button id="fly" aria-pressed="false" title="自由飞行 F">
+              <svg><path d="m2 10 20-8-8 20-3-9zm9 3L22 2" /></svg>飞行
+            </button>
+          </div>
+        </div>
+        <div id="track">
+          <div class="track"></div>
+          <div id="fill"></div>
+          <div id="ticks"></div>
+          <input
+            type="range"
+            step=".01"
+            min="0"
+            max="30"
+            value="0"
+            aria-label="展卷进度"
+            id="scrub"
+          />
+        </div>
+      </footer>
+    </main>
+    <button id="show" title="显示界面" aria-label="显示界面">
+      <svg>
+        <path d="M2 12Q12-1 22 12Q12 25 2 12Z" />
+        <circle cx="12" cy="12" r="3.3" />
+      </svg>
+    </button>
+    <dialog id="panel">
+      <button class="close" aria-label="关闭">
+        <svg><path d="M5 5l14 14M19 5 5 19" /></svg>
+      </button>
+      <section id="index">
+        <h2>全卷目录</h2>
+        <div id="list"></div>
+        <button id="home">回到卷首</button>
+      </section>
+      <section id="closeups">
+        <h2>近观山水</h2>
+        <div id="stops"></div>
+        <a id="allMountains" href="./mountains.html">山峰图录　·　128 处　↗</a>
+        <a id="forms" href="./forms.html#M-0801">山势对照　·　环看主峰　↗</a>
+        <a id="allObjects" href="./folio.html?solo&objects#T-0105"
+          >树木与人居　·　六类单件　↗</a
+        >
+        <a id="passages" href="./passages.html">逐件近飞对照　·　104 处　↗</a>
+        <label id="shoreControl"
+          ><input id="fineShore" type="checkbox" checked />
+          近景地表精细化（L）</label
+        >
+        <label id="nibControl"
+          ><input id="nibs" type="checkbox" checked />
+          枝叶、屋瓦与舟船细节（J）</label
+        >
+        <label id="mistControl"
+          ><input id="mist" type="checkbox" checked /> 山谷云气（V）</label
+        >
+        <label id="flowControl"
+          ><input id="flow" type="checkbox" checked />
+          风、水与人物动态（M）</label
+        >
+        <label id="inkControl"
+          ><input id="inkTrees" type="checkbox" /> 显示遮挡待辨的树木</label
+        >
+        <p>
+          环绕时可放大细看山体，按 V 切换山谷云气。飞行时按住 Z 慢行，按 L
+          对照地表细节。
+        </p>
+      </section>
+      <section id="guide">
+        <h2>入画指南</h2>
+        <dl>
+          <dt>展卷</dt>
+          <dd>
+            滚动或上下滑动控制进度，空格播放或暂停。点双左箭头倒放，数字 1–6
+            跳转。
+          </dd>
+          <dt>环绕</dt>
+          <dd>
+            拖动环绕山水，滚轮或双指捏合推拉。右键拖动或双指平移，按 O
+            自动环绕。靠近山面时镜头自动拉近细节。按 V 切换山谷云气。
+          </dd>
+          <dt>飞行</dt>
+          <dd>
+            拖动转向，WASD 移动，Q / E 升降，Shift 加速，按住 Z
+            慢行。触屏使用左下摇杆与升降键。
+          </dd>
+          <dt>对照</dt>
+          <dd>
+            原色对照采用正交视角。拖动下方进度条从右到左展卷，也可直接拖动画面。滚轮或双指缩放，退出后回到此前机位。
+          </dd>
+          <dt>快捷键</dt>
+          <dd>R 回到卷首，F 切换飞行，H 隐藏界面，Esc 返回展卷。</dd>
+        </dl>
+        <p>
+          据北宋王希孟《千里江山图》画心创作。三维高斯取色于公开数字图，背坡与遮挡部分为推演。<a
+            href="https://www.dpm.org.cn/collection/paint/228354.html"
+            target="_blank"
+            rel="noopener"
+            >故宫博物院藏品</a
+          >
+          ·
+          <a href="./credits.txt" target="_blank" rel="noopener">制作与来源</a>
+        </p>
+      </section>
+    </dialog>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

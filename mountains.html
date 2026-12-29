@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#16342f" />
+    <title>山峰图录 · 千里江山图</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="bar wrap">
+        <a class="title" href="./"
+          >千里江山图<em>山<br />峰</em></a
+        >
+        <div>
+          <a href="./folio.html">物件图录</a><a href="./">返回入画 ↗</a>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <div>
+          <h1>山峰图录 <small id="total"></small></h1>
+          <p>
+            从卷首到卷尾，逐处比对原画与三维山体。遮挡和背面为推演。
+            <a href="./forms.html#M-0801">山势对照 ↗</a>　<a
+              href="./backs.html#M-0801"
+              >背坡设色存档 ↗</a
+            >
+          </p>
+        </div>
+        <a class="flight" href="./?item=M-0801&amp;view=fly&amp;angle=close"
+          >飞越群山主峰 <span>↗</span></a
+        >
+      </section>
+      <section class="tools">
+        <nav aria-label="按景筛选"></nav>
+        <input
+          id="query"
+          type="search"
+          aria-label="搜索山峰"
+          autocomplete="off"
+          placeholder="搜索峰名或编号"
+        />
+      </section>
+      <section id="grid" aria-label="山峰对照"></section>
+      <footer>
+        <a href="./credits.txt">原卷与制作来源 ↗</a><a href="#">回到卷首 ↑</a>
+      </footer>
+    </main>
+    <script type="module" src="./mountains.js"></script>
+  </body>
+</html>

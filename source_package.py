@@ -1,0 +1,89 @@
+from pathlib import Path
+import zipfile, json
+root=Path(__file__).resolve().parent
+def include():
+    yield root/'近飞复查清单.csv'
+    for sub in ['v13','accept12']:
+        for f in (root/'checks'/sub).rglob('*'):
+            if f.is_file() and f.suffix in ('.mjs','.json','.jpg','.html') and f.name not in ('stage.jpg','initial.jpg','grid.jpg','first-pass.json','small.jpg'):
+                yield f
+    for sub in ('','before','after'):
+        for suffix in ('*.json','*.jpg'):
+            yield from (root/'checks'/'v11'/sub).glob(suffix)
+            yield from (root/'checks'/'v12'/sub).glob(suffix)
+    studies=root/'checks'/'v10'
+    for pattern in ['*.json','*.jpg','loft.log','lines.log','bake.log']:
+        yield from studies.glob(pattern)
+    for ver in ['v9','v10']:
+        yield studies/ver/'report.json'
+        for sample in ['0801-flank','0301-back','0405-detail','fly-0801','fly-1106','fly-1207']:
+            yield studies/ver/(sample+'.png')
+    for pattern in ['after*.jpg','before*.jpg','wide-*.jpg','phone-*.jpg','loft.log','bake.log','lines.log','*.json']:
+        for f in (root/'checks'/'v9').glob(pattern):
+            if f.name!='sample.json' and not f.name.startswith(('wide-stage','wide-base')):yield f
+    for sub in ['before','after']:
+        yield from (root/'checks'/'v8'/sub).glob('*.jpg')
+        yield root/'checks'/'v8'/sub/'record.json'
+    for name in ['sight','earth','neighbours','mountains','motion','motion-test','feet','overview','focus','final']:
+        yield root/'checks'/'v8'/(name+'.json')
+    for pattern in ['panel*.jpg','*-one.jpg','*-two.jpg','angles-*.jpg','palettes.jpg','mobile*.jpg','wide*.jpg','*-stop.jpg','*-stay.jpg']:
+        yield from (root/'checks'/'v8').glob(pattern)
+    yield root/'checks'/'v8'/'peaks.log'
+    for name in ['stems','stems-west','banks','groups','shores','trunk-review']:
+        yield root/(name+'.txt')
+    yield from (root/'checks'/'small').glob('*.jpg')
+    yield from (root/'checks'/'v6').glob('*.jpg')
+    yield from (root/'checks'/'v7').glob('*.jpg')
+    for name in ['anchors','contacts','paired','sight','shore','focus','ledge','feet']:
+        yield root/'checks'/'v7'/(name+'.json')
+    yield root/'checks'/'v6'/'cuts.json'
+    for name in ['tree','B-0503','B-0607','H-0880','P-1049','T-0144','T-0302-34']:
+        yield root/'checks'/('v6-'+name+'.jpg')
+    for name in ['small/test.json','six.json','six-ply.json','objects-build.txt','v6-report.json','v6-proof.json','v6-visual.json','v6-desk.jpg','v6-phone.jpg']:
+        yield root/'checks'/name
+    yield from [p for p in root.iterdir() if p.is_file() and p.suffix in ['.md','.html','.js','.glsl','.css','.json','.py','.mjs']]
+    yield from [p for p in (root/'public').rglob('*') if p.is_file()]
+    yield from (root/'reference').glob('*.jpg')
+    for n in ['compare.json','results.json','package.json.txt','home.jpg','bridge-side.jpg','bridge-back.jpg','phone.jpg','phone-peak.jpg','landscape.jpg','static-orbit.jpg','static-fly.jpg','static-raw.jpg']:
+        yield root/'checks'/n
+    yield from (root/'checks').glob('raw-*.png')
+    yield from (root/'checks').glob('folio-*.jpg')
+    for name in ['mountain-views.json','summit-proof.json','mountain-build.txt','base3/compare.json','base3/results.json']:
+        yield root/'checks'/name
+    for name in ['index','mobile-index','mobile-fly','mobile-back','entry','gallery-back','0801-front','0801-side','0801-back','inplace','fly','back','side','rock','last']:
+        yield root/'checks'/'summits'/(name+'.jpg')
+    for name in ['register.json','folio.json','compare-v2.json','ply-check.json']:
+        yield root/'checks'/name
+    for sub in ['before','after']:
+        yield from (root/'checks'/sub).glob("*.jpg")
+        yield root/'checks'/sub/'poses.json'
+    for n in ['archive/compare.json','near-menu.jpg','near-phone.jpg','flight.json','comparison.jpg','proof.json','static-eaves.jpg','static-cabin.jpg','static-peak.jpg']:
+        yield root/'checks'/n
+def write():
+    f=root/'千里江山图-工程与原卷.zip'
+    files=list(include())
+    with zipfile.ZipFile(f,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+        for p in files:
+            z.write(p,p.relative_to(root),compress_type=zipfile.ZIP_STORED if p.suffix in ('.gsp','.jpg','.png') else zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(f) as z:
+        assert z.testzip() is None
+        assert len(z.namelist())==len(files)
+        assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ['inspection','audit','clearance','runs','relief','after/record','turn','gestures','motion-test']:
+            assert json.loads(z.read('checks/v13/'+name+'.json'))['passed'],name
+        for key in ['audit','gestures','proof','seams','before/record','after/record','inspection','clearance','turn']:
+            assert json.loads(z.read('checks/v12/'+key+'.json'))['passed']
+        for key in ['gorges','approach','gestures','proof','pair','inspection','clearance','after/landscape','after/zoom']:
+            assert json.loads(z.read('checks/v11/'+key+'.json'))['passed']
+        for key in ['geometry','turns','approach','inspection','plates','v9/report','v10/report']:
+            assert json.loads(z.read('checks/v10/'+key+'.json'))['passed']
+        for key in ['geometry','before','turns','inspection']:
+            assert json.loads(z.read('checks/v9/'+key+'.json'))['passed']
+        for report in ('six','six-ply','small/test','flight','folio','v6-proof','v6-visual','v7/contacts','v7/paired','v7/focus','v8/before/record','v8/after/record','v8/overview','v8/motion-test'):
+            assert json.loads(z.read('checks/'+report+'.json'))['passed']
+        assert json.loads(z.read('checks/six.json'))['single']==json.loads(z.read('checks/six-ply.json'))['count']
+        assert len(json.loads(z.read('peaks.json')))==128
+        assert json.loads(z.read('checks/summit-proof.json'))['passed']
+        assert json.loads(z.read('checks/mountain-views.json'))['passed']
+    print(len(files),'files,',f.stat().st_size,'bytes')
+if __name__=='__main__':write()

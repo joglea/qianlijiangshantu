@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#103e38" />
+    <link rel="icon" href="data:," />
+    <title>山势对照 · 千里江山图</title>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a href="./" class="brand"
+          >千里江山图<span>山<br />势</span></a
+        >
+        <nav>
+          <a id="list" href="./mountains.html">山峰图录</a
+          ><a id="fly" href="./">贴山飞行 ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="top">
+        <div>
+          <p id="chapter"></p>
+          <h1 id="title">山势对照</h1>
+        </div>
+        <div class="step">
+          <button id="prev" aria-label="上一处山峰">←</button
+          ><select id="pick" aria-label="选择山峰"></select
+          ><button id="next" aria-label="下一处山峰">→</button>
+        </div>
+      </div>
+      <div class="grid">
+        <section aria-label="三维环看">
+          <div class="scene">
+            <canvas
+              id="solo"
+              data-uncovered
+              aria-label="三维高斯山体，拖动旋转，滚轮或双指缩放"
+              tabindex="0"
+            ></canvas>
+            <div class="badge">三维环看 <span id="count"></span></div>
+            <span id="state" role="status">载入山体…</span>
+            <div class="zoom">
+              <button id="in" aria-label="放大">＋</button
+              ><button id="out" aria-label="缩小">－</button>
+            </div>
+          </div>
+          <div class="angles" aria-label="选择视角">
+            <button data-view="front">正面</button
+            ><button data-view="left">左侧</button
+            ><button data-view="side">右侧</button
+            ><button data-view="oblique">斜后</button
+            ><button data-view="back">背坡</button
+            ><button data-view="above">俯瞰</button
+            ><button data-view="low">平望</button>
+            <button id="spin" aria-pressed="false">环转</button>
+          </div>
+          <div class="study" aria-label="局部细看">
+            <span>笔墨近观</span>
+            <button data-view="crest">脊线</button
+            ><button data-view="brush">皴纹</button
+            ><button data-view="foot">坡脚</button>
+            <span id="studyText" aria-live="polite"></span>
+          </div>
+          <div class="hint">
+            <span>拖动环看，滚轮或双指缩放，右键或双指平移。点击视角复位。</span
+            ><a id="orbit" href="./">入景环看 ↗</a>
+          </div>
+        </section>
+        <aside>
+          <div class="row">
+            <h2>原卷局部</h2>
+            <a id="source" href="./folio.html">查看原位 ↗</a>
+          </div>
+          <a id="art" href="./folio.html"
+            ><img id="crop" alt="原画对应位置"
+          /></a>
+          <div class="row">
+            <h2>山势对照</h2>
+            <div class="switch">
+              <button data-pair="side" aria-pressed="true">侧面</button
+              ><button data-pair="back" aria-pressed="false">背坡</button>
+            </div>
+          </div>
+          <div class="pair">
+            <figure>
+              <button class="open" aria-label="放大两版对照">
+                <img id="old" alt="第九版" />
+              </button>
+              <figcaption>第九版</figcaption>
+            </figure>
+            <figure>
+              <button class="open" aria-label="放大两版对照">
+                <img id="now" alt="第十版" />
+              </button>
+              <figcaption>第十版</figcaption>
+            </figure>
+          </div>
+          <p class="note">
+            两版同向取景，点击小图放大。背坡、墨线和坡脚灌丛按原卷推演，新增草木不计入原画树木清单。
+          </p>
+        </aside>
+      </div>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2 id="caption">山势对照</h2>
+        <button id="close" aria-label="关闭">关闭 ×</button>
+      </div>
+      <div class="pair">
+        <figure>
+          <img id="fullOld" alt="第九版" />
+          <figcaption>第九版</figcaption>
+        </figure>
+        <figure>
+          <img id="fullNow" alt="第十版" />
+          <figcaption>第十版</figcaption>
+        </figure>
+      </div>
+    </dialog>
+    <script type="module" src="./forms.js"></script>
+  </body>
+</html>

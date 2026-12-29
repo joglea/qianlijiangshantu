@@ -1,0 +1,34 @@
+# Web builds and local dependencies
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.zip
+*.ply
+*.npy
+*.npz
+
+# The private workbench includes historical builds, comparisons and source scans.
+reference/
+public/
+checks/*
+!checks/v13/
+!checks/v14/
+checks/v13/*
+checks/v14/*
+!checks/v13/*.mjs
+!checks/v14/*.mjs
+!checks/v14/models.py
+checks/v14/probe.mjs
+checks/v14/storage.py
+checks/v13/walk.mjs
+
+# Large generated standalone contact sheets
+/近观对照.html
+/六类物件-近景对照.html
+/山林近飞-同机位对照.html
+/近飞复查清单.csv

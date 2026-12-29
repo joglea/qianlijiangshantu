@@ -1,0 +1,428 @@
+import * as T from "three";
+import { SparkRenderer } from "@sparkjsdev/spark";
+import silk from "./silk.glsl?raw";
+import pigment from "./pigment.glsl?raw";
+import { eye } from "./timeline";
+import mineral from "./mineral.json";
+import { animate } from "./motion";
+export function makeRenderer(canvas) {
+  const r = new T.WebGLRenderer({
+    canvas,
+    alpha: false,
+    antialias: false,
+    powerPreference: "high-performance",
+  });
+  const scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(22, 1, 0.065, 16000),
+    ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
+  const spark = new SparkRenderer({
+    renderer: r,
+    autoUpdate: true,
+    enableLod: false,
+    accumExtSplats: true,
+    sortRadial: false,
+    depthTest: false,
+    blurAmount: 0.059,
+    clipXY: 1.12,
+    minSortIntervalMs: 0,
+    enable2DGS: false,
+  });
+  spark.readPause = spark.sortPause = spark.sortDelay = 0;
+  scene.add(spark);
+  r.setClearColor(0, 0);
+  const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const u = {
+    pixel: { value: new T.Vector2() },
+    sceneInk: { value: layer.texture },
+    grade: { value: 1 },
+    study: { value: 0 },
+    cover: { value: 0 },
+    portrait: { value: 0 },
+    fade: { value: 0 },
+    clockS: { value: 0 },
+  };
+  // Modify actual Gaussian radiance in view space before compositing. World
+  // coordinates are recovered from camera space so the shimmer follows the water.
+  const mat = spark.material;
+  // All pre-baked colors and our pigment curve are sRGB. Avoid a second conversion.
+  mat.fragmentShader = mat.fragmentShader.replace(
+    /if\s*\(encodeLinear\)/g,
+    "if (false)",
+  );
+  const paper = new Uint8Array(256 * 256);
+  let seed = 1113;
+  for (let i = 0; i < paper.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    paper[i] = seed >>> 24;
+  }
+  const noise = new T.DataTexture(paper, 256, 256, T.RedFormat);
+  noise.minFilter = noise.magFilter = T.LinearFilter;
+  noise.wrapS = noise.wrapT = T.RepeatWrapping;
+  noise.needsUpdate = true;
+  mat.fragmentShader = mat.fragmentShader
+    .replace("void main() {", pigment + "\nvoid main() {")
+    .replace(
+      "#ifdef PREMULTIPLIED_ALPHA",
+      "rgba.rgb=pigment(brushWorld,rgba.rgb,brushWeights);\n#ifdef PREMULTIPLIED_ALPHA",
+    );
+  const pixels = new Uint8Array(256 * 12 * 4);
+  for (let i = 0; i < 256 * 12; i++) {
+    pixels[i * 4] = mineral[i * 3];
+    pixels[i * 4 + 1] = mineral[i * 3 + 1];
+    pixels[i * 4 + 2] = mineral[i * 3 + 2];
+    pixels[i * 4 + 3] = 255;
+  }
+  const palette = new T.DataTexture(
+    pixels,
+    256,
+    12,
+    T.RGBAFormat,
+    T.UnsignedByteType,
+  );
+  palette.minFilter = palette.magFilter = T.LinearFilter;
+  palette.needsUpdate = true;
+  Object.assign(mat.uniforms, {
+    mineral: { value: palette },
+    meeting: { value: null },
+    guardDepth: { value: 0 },
+    guardCore: { value: 0.64 },
+    sceneBlend: { value: 1 },
+    banks: { value: 0 },
+    depthWash: { value: 0 },
+    inspectScale: { value: 0 },
+    detailPixels: { value: 0 },
+    paperNoise: { value: noise },
+    voyage: u.clockS,
+    distVeil: { value: 0 },
+    away: { value: 0 },
+    art: u.grade,
+  });
+  if (!mat.vertexShader.includes("vRgba = rgba;"))
+    throw Error("Spark shader version");
+  mat.vertexShader = mat.vertexShader
+    .replace(
+      "void main() {",
+      "out vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend;\nvoid main() {",
+    )
+    .replace(
+      "vRgba = rgba;",
+      `
+   vec3 wp=transpose(mat3(viewMatrix))*viewCenter+cameraPosition;
+   if(detailPixels>0. && (actor==65534u || actor==65535u)) {
+     float density=detailPixels/max(.1,-viewCenter.z);
+     float resolve=smoothstep(3.5,17.,density)*(1.-smoothstep(590.,1180.,-viewCenter.z));
+     if(endStroke){
+       rgba.a*=resolve;
+       if(rgba.a<.002)return;
+     }else if(splitBody && scales.x>.37 && scales.x>2.80*scales.y && rgba.a>.1883){
+       // Three overlapping strokes instead of one long stretched dash.
+       scales.x*=1.-.425*resolve;
+     }
+   }
+   bool vapor=actor==65533u;
+   if(vapor) {
+      // Keep the first stretch of the sight line clear. The volume is
+      // world-fixed and fades smoothly as the eye enters the mist.
+      float clear=smoothstep(78.,218.,-viewCenter.z);
+      float horizon=smoothstep(72.,412.,-viewCenter.z-distVeil+216.);
+      rgba.a*=clear*(.36+.64*horizon)*(.16+.59*depthWash);
+   }
+   float spray=sin(.087*wp.x+.48*wp.z+1.466077*voyage)+sin(.12*wp.x+.17*wp.z-.837758*voyage);
+   float wet=(1.-smoothstep(.2,1.7,abs(wp.y)))*smoothstep(-420.,-180.,wp.z)*(actor==65534u?0.:1.);
+   rgba.rgb+=art*wet*(.008*spray+.045*smoothstep(1.79,2.,spray))*vec3(1.,.89,.53);
+   float veil=smoothstep(distVeil+450.,distVeil+1590.,-viewCenter.z);
+   float vv=400.+.405*wp.z-.9143156*wp.y;
+   float canvasH=max(0.,(205.-vv)*.82);
+   float outer=1.-smoothstep(1.7,6.,.9143156*wp.y-canvasH);
+   float paper=(1.-smoothstep(-481.,-422.,wp.z))*outer*away*(actor==65534u?0.:1.);
+   if(inspectScale>.001 && (actor==1u || vapor)){
+     // The silk ground at the top of the scan has no physical depth.
+     // Blend its furthest edge into the parchment in close orbit views.
+     paper=max(paper,(1.-smoothstep(-494.,-441.,wp.z))*outer*inspectScale*(1.-smoothstep(122.,223.,vv)));
+   }
+   if(paper>mix(.07,.98,inspectScale)) return;
+   float soft=1.-smoothstep(-560.,-460.,wp.z);
+   rgba.rgb=mix(rgba.rgb,vec3(.766,.608,.395),away*art*soft*outer*(1.-smoothstep(-72.,228.,vv))*.76);
+   rgba.a*=1.-paper;
+   // The scroll supplies frontal radiance. On the reverse slopes, carry a
+   // blue-green wash across changes of pigment and vary it in world space.
+   float back=away*smoothstep(3.,65.,wp.y)*smoothstep(-490.,-385.,wp.z);
+   float ridge=sin(wp.x*.092+wp.z*.023+sin(wp.x*.023+wp.z*.046)*1.52);
+   float vein=sin(wp.x*.329+.046*wp.z+.044*wp.y+ridge*3.);
+   float high=smoothstep(30.,318.,wp.y+36.*ridge);
+   vec3 tint=mix(vec3(.428,.444,.303),vec3(.174,.346,.493),high);
+   vec3 hidden=tint*(.91+.084*ridge+.035*vein+.062*sin(wp.z*.081+.02*wp.x));
+   // Only the continuous ground layers receive the regional mountain
+   // wash. Their front registration includes blank silk between distant
+   // peaks. When seen from behind this would wrap into broad ochre bands.
+   if(banks>.001 && (actor==1u || actor==65535u) && wp.y>9.) {
+      float ledges=sin(wp.z*.084+wp.y*.149+ridge*2.+vein*.7);
+      float y=wp.y+ridge*15.+vein*8.+ledges*4.;
+      vec2 coord=vec2(wp.x-576.+ridge*17.,y)/vec2(13824.,288.);
+      vec3 swatch=textureLod(mineral,coord,0.).rgb;
+      float lum=dot(rgba.rgb,vec3(.25,.61,.14));
+      float value=clamp(.96+1.28*(lum-.37)+.097*ridge+.066*vein+.038*ledges,.54,1.29);
+      vec3 wash=swatch*value;
+      float edge=banks*smoothstep(9.,52.,wp.y);
+      if(actor==1u) {
+         float blank=smoothstep(.0,.105,rgba.r-rgba.g);
+         float pigment=smoothstep(.09,.26,lum);
+         rgba.rgb=mix(rgba.rgb,wash,edge*(.54+.42*blank)*pigment);
+         rgba.a*=1.-edge*(.61+.16*blank);
+         // A few cells of the registered terrain bridge a depth jump.
+         // Their grazing rear projection can put a detached comb above
+         // a silhouette. Retain compact soil at roots and the front rays.
+         float major=max(scales.x,scales.y);
+         float thin=major/max(.02,min(scales.x,scales.y));
+         float stretched=smoothstep(1.02,1.58,major)*smoothstep(2.85,4.44,thin);
+         float grazing=smoothstep(.37,.84,banks)*smoothstep(54.,105.,wp.y);
+         rgba.a*=1.-grazing*stretched;
+      } else {
+         rgba.rgb=mix(rgba.rgb,wash,.66*edge);
+      }
+   }
+   float rock=away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
+   float gap=smoothstep(.019,.09,rgba.r-rgba.g);
+   rgba.rgb=mix(rgba.rgb,hidden,rock*(.016+gap*.10));
+   // Low mist softens the far bank in free views, where the orthographic
+   // scroll gives no indication of the land beyond the water.
+   float valley=(1.-smoothstep(-310.,15.,wp.z))*(1.-smoothstep(0.,54.,wp.y));
+   float closeEye=1.-smoothstep(1390.,2250.,distVeil);
+   rgba.rgb=mix(rgba.rgb,vec3(.615,.559,.392),art*closeEye*valley*.65);
+   float shoreline=smoothstep(940.,1470.,wp.z)*(1.-smoothstep(.0,7.,abs(wp.y)));
+   float highHaze=smoothstep(660.,1190.,wp.z);
+   float tail=(1.-smoothstep(-458.,-186.,wp.z));
+   float waterLine=max(highHaze,tail)*(1.-smoothstep(2.,19.,abs(wp.y)));
+   float endView=smoothstep(distVeil+285.,distVeil+866.,-viewCenter.z);
+   rgba.a*=1.-max(shoreline,art*away*max(waterLine,endView));
+   rgba.rgb=mix(rgba.rgb,vec3(.727,.633,.435),art*away*max(waterLine,endView)*.75);
+   veil=max(veil,away*smoothstep(distVeil+95.,distVeil+864.,-viewCenter.z)*.82);
+   rgba.rgb=mix(rgba.rgb,vec3(.674,.61,.469),min(.95,veil*.88)*art);
+   if(depthWash>.001 && !vapor){
+      float depth=-viewCenter.z-distVeil;
+      float river=sin(wp.x*.018+wp.z*.009+1.6*sin(wp.z*.025));
+      float farBank=smoothstep(53.,580.,depth);
+      float hollow=1.-smoothstep(55.,187.,wp.y+12.*river);
+      float distant=smoothstep(180.,690.,-viewCenter.z);
+      float wash=depthWash*distant*(.255*farBank+.14*hollow*smoothstep(-70.,185.,depth));
+      vec3 sky=mix(vec3(.55,.59,.49),vec3(.75,.66,.48),.54+.29*river);
+      rgba.rgb=mix(rgba.rgb,sky,wash);
+   }
+   // Continuous tint across the contact of reverse rock surfaces. The
+   // field stores only a scalar distance weight in a stack of Y slices.
+   if(banks>.001 && wp.y>2. && wp.z> -720. && wp.z<546. && (actor==65534u || actor==65535u || actor==1u)){
+      vec3 cell=clamp((wp-vec3(576.,0.,-720.))*.125,vec3(.0),vec3(1727.,46.999,159.));
+      float row=floor(cell.y);
+      vec2 a=(cell.xz+.5+vec2(1728.*mod(row,2.),160.*floor(row*.5)))/vec2(3456.,3840.);
+      vec2 b=(cell.xz+.5+vec2(1728.*mod(row+1.,2.),160.*floor((row+1.)*.5)))/vec2(3456.,3840.);
+      float seam=mix(textureLod(meeting,a,0.).r,textureLod(meeting,b,0.).r,fract(cell.y));
+      if(seam>.004){
+        float rib=sin(wp.y*.106+wp.z*.083+wp.x*.15+1.86*ridge);
+        float flake=sin(.61*wp.x+.32*wp.z-.44*wp.y+.63*vein+.35*rib);
+        float bed=sin(wp.y*.255+wp.x*.17+wp.z*.114+1.21*rib+.35*vein);
+        float g=smoothstep(.07,.975,seam+.052*bed+.048*vein)*banks*smoothstep(4.,25.,wp.y);
+        g*=1.-.91*smoothstep(distVeil+120.,distVeil+450.,-viewCenter.z);
+        float fold=sin(.052*wp.x-.019*wp.z+.031*wp.y+1.9*ridge+.44*vein);
+        float rim=sin(.033*wp.x+.061*wp.z+.093*wp.y+1.16*fold+.37*rib+.06*flake);
+        float fracture=exp(-12.*rim*rim)*smoothstep(-.32,.36,rib+.4*vein);
+        float v=.37+.21*ridge+.153*rib+.077*bed+.056*flake+.24*fold;
+        vec3 hue=mix(vec3(.49,.422,.249),vec3(.207,.365,.347),clamp(v,.02,.98));
+        float luma=dot(rgba.rgb,vec3(.25,.6,.15));
+        float shade=clamp(1.+.073*vein+.06*bed+.04*flake+.69*(luma-.37)+.098*fold-.19*fracture,.66,1.31);
+        float silhouette=smoothstep(.13,.23,luma);
+        if(actor!=65534u)silhouette=max(.83,silhouette);
+        rgba.rgb=mix(rgba.rgb,hue*shade,g*silhouette*.802);
+      }
+   }
+   if(refined){
+     // Each added nib is itself a 3D ellipsoid. Let the smaller dabs
+     // gradually take over as their spatial footprint can be resolved.
+     float density=detailPixels/(isOrthographic?distVeil:max(.05,-viewCenter.z));
+     float gain=smoothstep(12.,52.,density);
+     float resolved=smoothstep(2.5,9.,density*min(scales.x,scales.y));
+     float shrink=1.-.105*resolved;
+     scales*=shrink;
+     rgba.a=min(1.,rgba.a/(shrink*shrink));
+     rgba.a*=gain;
+     if(gain<=.002)return;
+   }
+   // Refine the projected footprint of individual small-object splats
+   // only when their minor axis already spans several display pixels.
+   // Maintain overlap between successive dabs and compensate opacity.
+   if(!refined && detailPixels>0. && actor<65533u && actor!=1u){
+      float px=min(scales.x,scales.y)*detailPixels/max(.1,-viewCenter.z);
+      float focus=smoothstep(1.9,8.5,px)*(1.-smoothstep(.139,.29,min(scales.x,scales.y)));
+      float size=1.-.263*focus;
+      scales*=size;
+      rgba.a=min(1.,rgba.a/(size*size));
+   }
+   if(rgba.a<.002) return;
+   vRgba = rgba;`,
+    )
+    .replace(
+      "vec3 ndcCenter = clipCenter.xyz / clipCenter.w;",
+      `
+    // Recover the conditional surface position from cross-covariance.
+    vec2 bp=mat2(d,-b,-b,a)*pixelOffset/max(det,.0000001);
+    vec3 shift=cov3D*J*vec3(bp,0.)*(isOrthographic?1.:-1.);
+    brushWorld=wp+transpose(mat3(viewMatrix))*shift;
+    float fine=vapor?0.:art*(1.-smoothstep(220.,1380.,-viewCenter.z));
+    float small=1.-smoothstep(.058,.26,min(scales.x,scales.y));
+    // Close views of a solid mountain get a separate 3D pigment field.
+    float mountainInk=actor==65534u?1.:0.;
+    // At a grazing angle the adjacent geological bed may cover the
+    // rear shell. Give the bed the same locally resolved grain.
+    if (mountainInk<.5 && (actor==1u || actor==65535u))
+      mountainInk=smoothstep(12.,43.,wp.y)*max(min(1.,banks*1.36),
+          .93*smoothstep(5.,23.,detailPixels/max(1.,-viewCenter.z))*(1.-outer));
+    brushWeights=vec4(fine,small,wet*(1.-mountainInk),mountainInk);
+    vec3 ndcCenter = clipCenter.xyz / clipCenter.w;`,
+    );
+  const movement = animate(spark, mat, u.clockS);
+  const post = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: u,
+      vertexShader:
+        "varying vec2 tex;void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: silk,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  post.frustumCulled = false;
+  const screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  function resize(w, h, force = false) {
+    const k = force
+      ? 1
+      : Math.min(
+          Math.max(devicePixelRatio, canvas.id === "solo" ? 1.58 : 1.3),
+          2.5,
+          Math.sqrt(3200000 / (w * h)),
+        );
+    const W = Math.round(w * k),
+      H = Math.round(h * k);
+    cam.aspect = ortho.aspect = w / h;
+    r.setSize(W, H, false);
+    layer.setSize(W, H);
+    u.pixel.value.set(1 / W, 1 / H);
+    u.portrait.value = +!!(W < H);
+  }
+  function setup(s, state) {
+    const camera = state.flat || s.canonical ? ortho : cam;
+    eye(camera, s);
+    if (state.meeting && !mat.uniforms.meeting.value) {
+      const field = new T.DataTexture(
+        state.meeting,
+        3456,
+        3840,
+        T.RedFormat,
+        T.UnsignedByteType,
+      );
+      field.minFilter = field.magFilter = T.LinearFilter;
+      field.needsUpdate = true;
+      mat.uniforms.meeting.value = field;
+    }
+    const blend = s.objectKey ? (s.context ?? 0) : 1;
+    mat.uniforms.sceneBlend.value = blend;
+    const focus =
+      s.objectId &&
+      (!s.flight || s.handOff) &&
+      camera === cam &&
+      !state.raw &&
+      !state.isolated;
+    mat.userData.subject = focus ? s : null;
+    mat.uniforms.guardCore.value = 0.64 + 0.295 * (s.buried ?? 0);
+    const aimDepth =
+      focus && s.subjectCenter
+        ? Math.max(
+            0,
+            (s.subjectCenter.x - cam.position.x) *
+              -Math.sin(s.yaw) *
+              Math.cos(s.tilt) -
+              (s.subjectCenter.y - cam.position.y) * Math.sin(s.tilt) -
+              (s.subjectCenter.z - cam.position.z) *
+                Math.cos(s.yaw) *
+                Math.cos(s.tilt),
+          )
+        : s.radius;
+    mat.uniforms.guardDepth.value = focus
+      ? T.MathUtils.lerp(
+          Math.min(s.radius * 0.78, Math.hypot(...s.subjectSize) * 0.655),
+          aimDepth * 1.12,
+          s.buried ?? 0,
+        ) *
+        (1 - blend)
+      : 0;
+    mat.uniforms.distVeil.value = s.radius;
+    mat.uniforms.detailPixels.value =
+      (state.isolated || (camera === cam && s.mist !== undefined)) && !state.raw
+        ? (layer.height * s.radius) / Math.max(s.span, 0.001)
+        : 0;
+    mat.uniforms.away.value = state.isolated
+      ? 0
+      : T.MathUtils.smoothstep(1 - Math.cos(s.yaw), 0.01, 0.36);
+    mat.uniforms.banks.value =
+      state.raw || state.flat || state.isolated || s.canonical
+        ? 0
+        : blend *
+          mat.uniforms.away.value *
+          Math.max(
+            T.MathUtils.smoothstep(s.radius, 65, 165),
+            0.86 * T.MathUtils.smoothstep(s.target.y, 20, 68),
+          );
+    const terrain =
+      !state.flat &&
+      !state.raw &&
+      !state.isolated &&
+      !s.canonical &&
+      s.mist !== undefined;
+    mat.uniforms.inspectScale.value = terrain
+      ? blend * (1 - T.MathUtils.smoothstep(s.span, 350, 720))
+      : 0;
+    mat.uniforms.depthWash.value =
+      terrain && s.mist
+        ? blend *
+          (0.18 + 0.82 * mat.uniforms.away.value) *
+          T.MathUtils.smoothstep(s.target.y, 6, 97)
+        : 0;
+    u.grade.value = state.raw ? 0 : 1;
+    u.study.value = state.raw
+      ? 0
+      : (state.isolated || s.mountain || s.target.y > 28) &&
+          !s.canonical &&
+          s.span < 110
+        ? 1
+        : s.objectKey
+          ? 1
+          : 0;
+    if (u.study.value && !s.objectKey)
+      u.study.value = 1 - T.MathUtils.smoothstep(s.span, 69, 110);
+    u.cover.value = state.cover && s.canonical && !state.raw ? 1 : 0;
+    u.fade.value = state.fade || 0;
+    u.clockS.value =
+      state.moving && !state.flat && !s.canonical
+        ? (state.flowTime ?? state.time)
+        : 0;
+    movement.gain.value =
+      state.flat || s.canonical || state.isolated ? 0 : state.moving ? 1 : 0;
+    return camera;
+  }
+  function draw(camera) {
+    r.setRenderTarget(layer);
+    r.render(scene, camera);
+    r.setRenderTarget(null);
+    r.render(post, screen);
+  }
+  return {
+    r,
+    scene,
+    cam,
+    ortho,
+    spark,
+    resize,
+    setup,
+    draw,
+    motionStatus: movement.status,
+  };
+}
