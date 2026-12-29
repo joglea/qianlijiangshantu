@@ -29,6 +29,8 @@ try {
     await p.waitForTimeout(370);
     await p.waitForLoadState("networkidle");
     const s = await p.evaluate(() => window.review());
+    assert.equal(s.packing.fallbacks, 0, "Unexpected static worker failure");
+    if (q === "focus=peak") assert(s.packing.finished > 0);
     if (q.startsWith("view=raw")) assert(s.flat && s.target[0] > 13000);
     if (q.startsWith("view=orbit")) assert(s.mode === "orbit" && s.auto);
     if (q.startsWith("view=fly")) assert(s.mode === "fly");

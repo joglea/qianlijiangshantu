@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第十七版
+# 千里江山图 · 入画　第十八版
 
 ## 运行网页
 
@@ -11,6 +11,47 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第十八版　快速飞行与近景加载
+
+从[磨坊后山背坡](http://127.0.0.1:4190/?item=M-0807&angle=back)进入，按 F 飞行。可在[逐峰复验](./checks/v18/验收报告.html)查看原画局部、正背坡、极近景和快速飞行的两档实测。背坡沿用第十七版根据正面推演的设色和山形，保留全部正面高斯的登记关系。
+
+大块高斯数据在后台线程内合并、重排和拆分长笔触。桌面最多使用两个打包线程，窄屏或小于六个逻辑核心的设备使用一个。启动失败时自动在主线程完成打包。如果任务已转移内存，则重新取回所需数据。桌面自由飞行在起步前提前准备邻近山峰，预留的高斯数量和窄屏加载范围沿用上版。背坡着色前先检查视锥，保留浮雕和风动所需的边缘余量。
+
+第十八版可直接使用第十七版的整个 public 目录。部署「千里江山图-第十八版-静态网页.zip」时保留 assets 中的模块脚本和文件名。建议允许同源 Worker。完整可复验工程保存在「千里江山图-第十八版-工程与原卷.zip」。
+
+### 复验
+
+在完整工程包中启动 4190 端口的构建预览。第十七版截图、打包数据摘要及两档旧版飞行记录已保留。性能测试请逐条运行，每档包含两条方向相反的路线。测试在起飞后对指定资源额外加延时，结果受显卡负载和缓存影响。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v18/'
+$env:QIANLI_BASELINE = 'checks/v17/after/'
+node checks/v18/records.mjs
+node checks/v18/fallback.mjs
+node checks/v16/field.mjs
+node checks/v15/nibs.mjs
+python checks/v14/models.py
+node checks/v17/targets.mjs after
+node checks/v15/texture.mjs
+node checks/v15/macro.mjs
+node clearance11.mjs
+node zoom-sweep.mjs after
+node gestures11.mjs
+node checks/v14/scan.mjs
+node checks/v14/runs.mjs
+node checks/v14/transitions.mjs
+node checks/v14/same.mjs
+node checks/v14/heights.mjs
+node checks/v14/water.mjs
+foreach ($trial in 'after','repeat') {
+    node checks/v14/rapid.mjs $trial
+    node checks/v14/rapid.mjs "$trial-heavy" http://127.0.0.1:4190/ --stress
+}
+node check.mjs
+node checks/v18/report.mjs
+node checks/v15/offline.mjs
+```
 
 ## 第十七版　十座山峰的设色与近景
 
