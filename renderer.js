@@ -5,6 +5,7 @@ import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { animate } from "./motion";
+import { nibGLSL } from "./rock-grain";
 export function makeRenderer(canvas) {
   const r = new T.WebGLRenderer({
     canvas,
@@ -114,7 +115,8 @@ export function makeRenderer(canvas) {
   mat.vertexShader = mat.vertexShader
     .replace(
       "void main() {",
-      "out vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
+      nibGLSL +
+        "\nout vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
@@ -123,7 +125,7 @@ export function makeRenderer(canvas) {
    bool stone=actor==65534u || actor==65535u || actor==65531u || (actor==1u && wp.y>9.);
    float density14=detailPixels/max(.15,-viewCenter.z);
    float macroInk=stone?reverseGain*smoothstep(3.,22.,density14):0.;
-   if(macroInk>.001){
+   if(macroInk>.001 && !splitBody && !endStroke){
      // Trim only anomalously long, fully resolved strokes. Never
      // collapse the third axis or reduce the registered front view.
      float ratio=scales.x/max(.01,scales.y);
@@ -134,14 +136,19 @@ export function makeRenderer(canvas) {
    }
    if(detailPixels>0. && (actor==65534u || actor==65535u)) {
      float density=detailPixels/max(.1,-viewCenter.z);
-     float resolve=smoothstep(3.5,17.,density)*(1.-smoothstep(590.,1180.,-viewCenter.z));
+     float resolve=reverseGain*smoothstep(3.5,17.,density)*(1.-smoothstep(590.,1180.,-viewCenter.z));
      if(isOrthographic) resolve=0.;
      if(endStroke){
        rgba.a*=resolve;
        if(rgba.a<.002)return;
-     }else if(splitBody && scales.x>.37 && scales.x>2.80*scales.y && rgba.a>.1883){
-       // Three overlapping strokes instead of one long stretched dash.
-       scales.x*=1.-.425*resolve;
+     }else if(splitBody && resolve>.001){
+       float nib=inkNib(scales,rgba.a);
+       if(nib<1.){
+         float len=scales.x*nib;
+         vec3 core=vec3(len,max(scales.y,len*.315),max(scales.z,len*.163));
+         scales=mix(scales,core,resolve);
+         rgba.a*=1.-.16*resolve;
+       }
      }
    }
    bool vapor=actor==65533u;

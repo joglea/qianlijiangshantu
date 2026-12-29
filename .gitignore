@@ -18,6 +18,9 @@ public/
 checks/*
 !checks/v13/
 !checks/v14/
+!checks/v15/
+checks/v15/*
+!checks/v15/*.mjs
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs
