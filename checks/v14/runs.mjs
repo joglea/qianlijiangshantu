@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import assert from "node:assert/strict";
-const root = "checks/v14/",
+const root = process.env.QIANLI_CHECK_DIR || "checks/v14/",
   base = "http://127.0.0.1:4190/?review&";
 const read = (f) => JSON.parse(fs.readFileSync(f));
 const items = read("public/register/items.json").items;

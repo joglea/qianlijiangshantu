@@ -76,5 +76,5 @@ const report = {
   passed: ok === n && Number.isFinite(lowest),
 };
 console.log(report);
-fs.writeFileSync("checks/v13/clearance.json", JSON.stringify(report, null, 2));
+fs.writeFileSync((process.env.QIANLI_CHECK_DIR || "checks/v13/") + "clearance.json", JSON.stringify(report, null, 2));
 assert(report.passed);

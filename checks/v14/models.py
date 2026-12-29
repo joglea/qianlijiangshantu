@@ -37,4 +37,5 @@ for key,rows in read('falls').items():
         summary['fallSplats']+=hi-lo
 assert not water
 print(summary)
-Path('checks/v14/models.json').write_text(json.dumps(dict(summary=summary,passed=True),indent=2))
+import os
+(Path(os.environ.get('QIANLI_CHECK_DIR','checks/v14'))/'models.json').write_text(json.dumps(dict(summary=summary,passed=True),indent=2))

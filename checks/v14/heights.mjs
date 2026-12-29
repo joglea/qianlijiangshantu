@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-const root = "checks/v14/",
+const root = process.env.QIANLI_CHECK_DIR || "checks/v14/",
   base = "http://127.0.0.1:4190/?review&";
 const b = await chromium.launch({
   channel: "chromium",

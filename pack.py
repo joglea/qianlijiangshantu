@@ -1,7 +1,7 @@
 from pathlib import Path
 import zipfile, hashlib, tempfile, subprocess, json, http.server, threading, functools
 base=Path(__file__).resolve().parent
-archive=base/'千里江山图-静态网页.zip'
+archive=base/'千里江山图-第十五版-静态网页.zip'
 with zipfile.ZipFile(archive,'w') as z:
     for f in sorted((base/'dist').rglob('*')):
         if f.is_file():

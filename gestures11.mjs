@@ -3,7 +3,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const base = process.argv[2] || "http://127.0.0.1:4190/";
-const dir = "checks/v13/";
+const dir = process.env.QIANLI_CHECK_DIR || "checks/v13/";
 const report = { tests: [], errors: [], passed: false };
 const items = JSON.parse(fs.readFileSync("public/register/items.json")).items;
 const browser = await chromium.launch({

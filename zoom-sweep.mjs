@@ -118,7 +118,7 @@ for (const [key, phone, log] of report.states.filter((a) =>
     ),
   );
 fs.writeFileSync(
-  "checks/v13/" + version + "-sweep.json",
+  (process.env.QIANLI_CHECK_DIR || "checks/v13/") + version + "-sweep.json",
   JSON.stringify({ summary, ...report }),
 );
 if (version === "after") {

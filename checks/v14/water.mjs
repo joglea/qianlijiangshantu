@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import fs from "node:fs";
 const base = "http://127.0.0.1:4190/?review&item=",
-  root = "checks/v14/water/";
+  root = (process.env.QIANLI_CHECK_DIR || "checks/v14/") + "water/";
 fs.mkdirSync(root, { recursive: true });
 const b = await chromium.launch({
   channel: "chromium",

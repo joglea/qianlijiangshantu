@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第十四版
+# 千里江山图 · 入画　第十五版
 
 ## 运行网页
 
@@ -11,6 +11,39 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第十五版　背坡极近景
+
+打开[山体极近景](http://127.0.0.1:4190/forms.html?angle=macro#M-0206)，用上一座、下一座切换山峰。点「皴纹」退回较远的观察位置，点「极近」回到同一处放大九次的位置。拖动可以绕山旋转，双指或滚轮可以继续缩放。
+
+原画可见的正面沿用原有登记。背坡山石、皴法和色层为推演。长墨线按椭球长宽比分为三、五或七个高斯，保留基础数据，在运行时细化。近距离采样三维矿物色层，按投影像素对应的实际尺寸过滤过细的色点。完整数据与方法见[背坡验收报告](./checks/v15/验收报告.html)。
+
+静态部署使用「千里江山图-第十五版-静态网页.zip」。可重建工程包为「千里江山图-第十五版-工程与原卷.zip」。早期独立 PLY 包保留基础高斯，网页着色与飞行时的分段细化需要在浏览器中查看。
+
+在完整工程包中复查时，先启动 4190 端口的构建预览。下面的命令会更新本版验收记录。第十四版近景截图和第十五版初始的八组极近景保留为对照基准。两组快速飞行测试应单独进行，避免其他渲染任务影响计时。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v15/'
+node checks/v15/nibs.mjs
+python checks/v14/models.py
+node checks/v15/slopes.mjs after
+node checks/v15/texture.mjs
+node checks/v15/macro.mjs
+node clearance11.mjs
+node zoom-sweep.mjs after
+node gestures11.mjs
+node checks/v14/scan.mjs
+node checks/v14/runs.mjs
+node checks/v14/transitions.mjs
+node checks/v14/same.mjs
+node checks/v14/heights.mjs
+node checks/v14/water.mjs
+node checks/v14/rapid.mjs repeat
+node checks/v14/rapid.mjs after
+node check.mjs
+node checks/v15/report.mjs
+node checks/v15/offline.mjs
+```
 
 ## 第十四版　全卷俯览、瀑布与侧背坡
 
@@ -142,7 +175,7 @@ npm run preview
 
 ## 部署
 
-解压「千里江山图-静态网页.zip」，将解压目录作为静态站点根目录或子目录并以 HTTP(S) 访问，URL 末尾保留斜杠。可以用 Python 在解压目录运行 `python -m http.server 4190 --bind 127.0.0.1`。WebGL 2 和浏览器图形加速是必需条件，直接双击 HTML 会受浏览器的本地文件限制。站点内含运行库、题字字体子集、授权文件和 36 个区块的高斯数据，无需外网或 API。请按普通二进制文件提供 .gsp，应用在浏览器内部解压。
+解压本版静态网页包，将解压目录作为静态站点根目录或子目录并以 HTTP(S) 访问，URL 末尾保留斜杠。可以用 Python 在解压目录运行 `python -m http.server 4190 --bind 127.0.0.1`。WebGL 2 和浏览器图形加速是必需条件，直接双击 HTML 会受浏览器的本地文件限制。站点内含运行库、题字字体子集、授权文件和 36 个区块的高斯数据，无需外网或 API。请按普通二进制文件提供 .gsp，应用在浏览器内部解压。
 
 ## 空间和精度
 

@@ -98,4 +98,4 @@ console.log(
     ["H-0704-04", "T-0302-34", "B-0503", "B-0607"].includes(o.id),
   ),
 );
-fs.writeFileSync("checks/v14/scan.json", JSON.stringify(details, null, 1));
+fs.writeFileSync((process.env.QIANLI_CHECK_DIR || "checks/v14/") + "scan.json", JSON.stringify(details, null, 1));

@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-const root = fileURLToPath(new URL(".", import.meta.url));
+const root = process.env.QIANLI_CHECK_DIR || fileURLToPath(new URL(".", import.meta.url));
 const b = await chromium.launch({
   channel: "chromium",
   headless: true,
