@@ -15,7 +15,17 @@ try {
     timeout: 60000,
   });
   assert.equal(await page.locator("#pick option").count(), 128);
-  const tenPeaks = /^checks\/v1[78]\/$/.test(root);
+  if (root === "checks/v19/") {
+    await page.locator("#inspect").click();
+    assert.equal(await page.inputValue("#pick"), "M-0511");
+    for (const img of await page.locator("figure img").all()) {
+      await img.click();
+      assert(await page.locator("dialog").isVisible());
+      await page.locator("dialog button").click();
+      assert(!(await page.locator("dialog").isVisible()));
+    }
+  }
+  const tenPeaks = /^checks\/v1[789]\/$/.test(root);
   if (tenPeaks) {
     assert.equal(await page.locator("[data-peak]").count(), 10);
     await page.locator('[data-peak="M-0413"]').click();
@@ -42,7 +52,11 @@ try {
   });
   assert.equal(
     decoded,
-    tenPeaks ? 1420 : 128 * 2 * (root === "checks/v16/" ? 5 : 4),
+    root === "checks/v19/"
+      ? 1934
+      : tenPeaks
+        ? 1420
+        : 128 * 2 * (root === "checks/v16/" ? 5 : 4),
   );
   for (const w of [1280, 390, 320]) {
     await page.setViewportSize({ width: w, height: 840 });

@@ -2,14 +2,16 @@
 // the finished renderer or the registered source crops.
 import fs from "node:fs";
 import assert from "node:assert/strict";
-const root = "checks/v18/";
+const v19 = process.env.QIANLI_CHECK_DIR === "checks/v19/";
+const root = v19 ? "checks/v19/" : "checks/v18/";
+const reference = v19 ? "checks/v18/" : "checks/v17/";
 const read = (k) => JSON.parse(fs.readFileSync(root + k + ".json"));
 function pass(k) {
   const q = read(k);
   assert(q.passed, k);
   return q;
 }
-const records = pass("records").cases,
+const records = pass(v19 ? "../v18/records" : "records").cases,
   recovery = pass("fallback").result;
 assert.equal(records, 656);
 assert.equal(recovery.failed.requests, 2);
@@ -73,13 +75,25 @@ for (const id of Object.keys(shots).sort()) {
   for (const angle of Object.keys(shots[id])) {
     const path = "after/" + id + "-" + angle + ".jpg";
     const data = fs.readFileSync(root + path);
-    if (!data.equals(fs.readFileSync("checks/v17/" + path))) changed.push(path);
+    const prior = fs.readFileSync(reference + path);
+    if (!data.equals(prior)) changed.push(path);
+    if (v19 && (angle === "brush" || angle === "macro"))
+      row["old" + angle] = embed("jpeg", prior);
     row[angle] = embed("jpeg", data);
   }
+  if (v19 && id === "M-0511") {
+    row.oldturn = embed("jpeg", fs.readFileSync(reference + id + "-a.jpg"));
+    row.turn = embed("jpeg", fs.readFileSync(root + id + "-a.jpg"));
+  }
 }
+const lines = v19 ? pass("lines") : null;
+const trials = (suffix) =>
+  v19
+    ? ["before", ...(suffix ? ["before2"] : []), "after", "repeat"]
+    : ["base", "after", "repeat"];
 const flights = {};
-for (const label of ["base", "after", "repeat"])
-  for (const suffix of ["", "-heavy"]) {
+for (const suffix of ["", "-heavy"])
+  for (const label of trials(suffix)) {
     const key = label + suffix;
     const q = pass(key + "-rapid");
     assert.equal(q.tests.length, 2);
@@ -88,12 +102,17 @@ for (const label of ["base", "after", "repeat"])
     assert(stats.every((t) => t.travel > 1100 && t.settled && !t.gaps));
     const sum = (k) => stats.reduce((n, s) => n + s[k], 0);
     const times = q.tests
-      .flatMap((t) => t.rows.map((r, i) => r.t - (t.rows[i - 1]?.t ?? 0)))
+      .flatMap((t) =>
+        v19 ? t.drawTimes : t.rows.map((r, i) => r.t - (t.rows[i - 1]?.t ?? 0)),
+      )
       .sort((a, b) => a - b);
+    if (v19)
+      assert(times.length === sum("draws") && times.every(Number.isFinite));
     flights[key] = {
       samples: sum("frames"),
+      draws: times.length,
       late: sum("displayGaps"),
-      stalls: sum("stalls"),
+      stalls: sum(v19 ? "drawStalls" : "stalls"),
       p95: Math.round(times[Math.floor(times.length * 0.95)]),
       worst: Math.round(times.at(-1)),
       jobs: stats.reduce((n, t) => n + (t.packing?.finished ?? 0), 0),
@@ -106,6 +125,14 @@ const result = {
   models,
   texture,
   changed,
+  lines:
+    lines &&
+    Object.fromEntries(
+      ["macro", "brush", "turn"].map((k) => {
+        const { rows, ...stats } = lines[k];
+        return [k, stats];
+      }),
+    ),
   runs,
   sweep,
   scan,
@@ -113,14 +140,23 @@ const result = {
   playbackSeconds: app.playSeconds,
 };
 fs.writeFileSync(root + "inspection.json", JSON.stringify(result, null, 1));
-console.log({ changed, flights, play: result.playbackSeconds });
+console.log({ changed: changed.length, flights, play: result.playbackSeconds });
 const table = ["", "-heavy"]
   .flatMap((suf) =>
-    ["base", "after", "repeat"].map((k, i) => {
+    trials(suf).map((k, i) => {
       const f = flights[k + suf];
       return (
-        "<tr><th>" +
-        ["十七", "十八", "十八复测"][i] +
+        (v19 && k.startsWith("before")
+          ? '<tr class="baseline"><th>'
+          : "<tr><th>") +
+        (v19
+          ? {
+              before: "十八",
+              before2: "十八复测",
+              after: "十九",
+              repeat: "十九复测",
+            }[k]
+          : ["十七", "十八", "十八复测"][i]) +
         "</th><td>" +
         (suf ? 350 : 200) +
         "</td><td>" +
@@ -129,6 +165,7 @@ const table = ["", "-heavy"]
         f.worst +
         "</td><td>" +
         f.stalls +
+        (v19 ? "</td><td>" + (f.samples - f.draws) : "") +
         "</td><td>" +
         f.late +
         " / " +
@@ -138,7 +175,7 @@ const table = ["", "-heavy"]
     }),
   )
   .join("");
-const layout = fs.readFileSync("checks/v18/gallery.html", "utf8");
+const layout = fs.readFileSync(root + "gallery.html", "utf8");
 const fields = {
   images: JSON.stringify(images),
   targets: JSON.stringify(targets),
@@ -146,6 +183,21 @@ const fields = {
   matching: texture.images - changed.length,
   seconds: app.playSeconds.toFixed(1),
   samples: sweep.samples.toLocaleString("zh-CN"),
+  ...(v19
+    ? {
+        beforeThin: lines.macro.before.thin.toLocaleString("zh-CN"),
+        beforeBrush: lines.brush.before.thin.toLocaleString("zh-CN"),
+        afterBrush: lines.brush.after.thin.toLocaleString("zh-CN"),
+        afterThin: lines.macro.after.thin.toLocaleString("zh-CN"),
+        beforeContrast: lines.macro.before.contrast.toFixed(2),
+        afterContrast: lines.macro.after.contrast.toFixed(2),
+        fewer: lines.macro.fewer,
+        beforeTurn:
+          lines.turn.rows["M-0511-a.jpg"][0].thin.toLocaleString("zh-CN"),
+        afterTurn:
+          lines.turn.rows["M-0511-a.jpg"][1].thin.toLocaleString("zh-CN"),
+      }
+    : {}),
 };
 fs.writeFileSync(
   root + "验收报告.html",

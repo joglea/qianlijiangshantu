@@ -61,7 +61,7 @@ try {
     await p.close();
   }
   fs.writeFileSync(
-    "checks/v18/fallback.json",
+    (process.env.QIANLI_CHECK_DIR || "checks/v18/") + "fallback.json",
     JSON.stringify({ passed: true, result }),
   );
 } finally {
