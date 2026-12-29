@@ -16,6 +16,19 @@ float crystal(vec3 p, float pitch) {
   float lod=log2(max(1.,pitch*1.42));
   return textureLod(mineralGrain,p/64.,lod).r-.5;
 }
+// Vary the load along a cluster of bristles. A stroke occupies the
+// painted interior of a 3D patch, without a narrow boundary highlight.
+// Adjacent strands share a direction and fade individually in the wash.
+float brushTip(vec3 p, float pitch, float tilt, float paper){
+  vec3 q=vec3(p.x+tilt*p.y,p.y,p.z-.31*tilt*p.y);
+  float load=crystal(q,pitch);
+  float dry=crystal(q*vec3(2.61,1.12,2.41)+.27*paper,2.6*pitch);
+  float side=crystal(q*vec3(.57,.84,.67)+.17*load,pitch);
+  float taper=smoothstep(-.26,.17,side+.48*paper);
+  float body=smoothstep(.14,.33,load+.44*dry+.18*side);
+  float tooth=smoothstep(.105,.36,dry+.28*load-.14*paper);
+  return (body+.36*tooth)*(.19+.81*taper);
+}
 vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   // Independent, orthogonal bases for the cut and the deposited pigment.
   // Only the broad wash follows gravity. The finer grains are equiaxed.
@@ -28,9 +41,8 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   float bed=crystal(2.19*s+vec3(.71*tint,.51*bend,.47*field),pitch*2.37);
   float cut=crystal(3.83*r+vec3(.37*bed,-.4*tint,.52*bend),pitch*4.1);
   float crack=.78*bed+.58*cut+.32*wash-.096;
-  float w=.031+min(.12,1.38*pitch);
-  float dark=1.-smoothstep(.001,w,abs(crack));
-  float light=1.-smoothstep(.001,w,abs(crack+.104));
+  float dark=smoothstep(.024,.29,crack);
+  float light=smoothstep(.16,.41,cut-.61*wash);
   float dry=smoothstep(.0,.31,tint+.54*cut)*(1.-smoothstep(.05,.19,pitch));
   // Short interrupted touches along the slope. Break the outline at
   // changes in the rock wash, so it cannot form closed contour rings.
@@ -49,37 +61,39 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   if(pitch<.06) {
     float grain=crystal(49.3*r+.38*tooth,pitch*50.);
     float dust=crystal(93.57*s+.42*chip,pitch*94.);
-    ink+=(1.-smoothstep(.018,.06,pitch))*(.085*grain+.078*dust);
+    ink+=(1.-smoothstep(.018,.06,pitch))*(.111*grain+.102*dust);
   }
   vec3 colour=vec3(-.029,.008,.027)*(tint+.44*cut)+vec3(.043,.016,-.017)*wash;
   if(infer17 && pitch<.108){
-    // A cut has a dark lip and a thinner dry highlight. The colour
-    // field and the break in the brush both live in 3D object space.
-    // The shorter, finer cuts fade first when zooming away.
+    // Group short descending dry strokes and cross-grain dabs. The
+    // light mineral flecks have their own mask, offset from the ink.
     float nearCut=1.-smoothstep(.031,.108,pitch);
-    vec3 seam=vec3(4.6*r.x,2.16*r.y,4.48*r.z)+vec3(.46*bed,.68*wash,.46*bend);
-    float flake=crystal(seam,5.*pitch);
-    float seamValue=flake+.42*cut+.23*fibre-.062;
-    float width=.027+min(.092,pitch*1.86);
-    float mask=smoothstep(-.075,.18,bed+.62*split-.17*wash);
-    float lip=1.-smoothstep(.004,width,abs(seamValue+.098));
-    float groove=1.-smoothstep(.006,width*1.19,abs(seamValue));
-    float broken=mask*smoothstep(-.07,.17,.72*tint-.74*fleck+.47*fibre+.45*tooth);
-    float line=broken*(.071*lip-.136*groove);
-    float dryEdge=1.-smoothstep(.018,.063,pitch);
-    if(dryEdge>.001) {
-      vec3 crossgrain=vec3(12.8*s.x,7.1*s.y,10.24*s.z)+vec3(.71*flake,.4*fibre,.56*bed);
-      float nib=crystal(crossgrain,13.*pitch);
-      float ridge=nib+.33*fleck+.33*split;
-      float taper=smoothstep(-.02,.31,-.85*flake+.56*fibre+.59*tooth-.37*chip);
-      float cutWidth=.035+min(.115,3.45*pitch);
-      float core=1.-smoothstep(.006,cutWidth,abs(ridge-.117));
-      float sliver=1.-smoothstep(.004,.80*cutWidth,abs(ridge+.024));
-      float stipple=smoothstep(.135,.36,chip+.38*nib)*smoothstep(.03,.24,tooth-.3*cut);
-      line+=dryEdge*(.076*nib+taper*(.087*sliver-.15*core)-.091*stipple);
+    float fade=1.-smoothstep(.041,.094,pitch);
+    float flake=crystal(5.6*r+vec3(.32*bed,.41*wash,.32*bend),6.*pitch);
+    float grain=crystal(11.37*s+vec3(.55*tint,.39*cut,.47*bed),12.*pitch);
+    float paper=.47*tooth+.34*chip+.58*grain;
+    float pale=smoothstep(.14,.41,flake+.35*fleck)*smoothstep(-.09,.32,.83*wash+.6*paper);
+    float line=.091*flake+.083*grain+.047*pale;
+    if(fade>.001) {
+      vec3 flow=vec3(.84*p.x+.54*p.z,p.y,.84*p.z-.54*p.x);
+      // Locally bend a bundle without multiplying a varying angle by
+      // the world coordinate. Adjacent rocks can carry different slants.
+      flow.x+=1.36*crystal(.33*p,.35*pitch);
+      flow.z+=.93*crystal(.39*s,.41*pitch);
+      vec3 under=flow*vec3(10.28,1.72,8.13)+vec3(.66*field,.49*tint,.54*wash);
+      float stroke=brushTip(under,pitch*10.28,1.59,paper);
+      float press=smoothstep(-.31,.17,-.51*flake+.7*bed+.63*wash+.48*grain);
+      line+=fade*(.008-.086*stroke*(.36+.64*press));
+      float dryEdge=1.-smoothstep(.019,.056,pitch);
+      if(dryEdge>.001){
+        vec3 grit=flow*vec3(23.5,5.1,17.3)+vec3(.57*bed,.43*tint,.51*cut);
+        float nick=brushTip(grit,23.5*pitch,.52,cut+.64*paper);
+        float dotInk=smoothstep(.14,.39,chip+.43*grain)*smoothstep(-.04,.24,tooth-.45*cut);
+        line+=dryEdge*(.007-.077*nick*(.28+.72*press)-.057*dotInk);
+      }
     }
-    ink+=nearCut*(line+.06*flake+.019*cut+.039*split);
-    colour+=nearCut*vec3(.72,.29,-.31)*(.041*broken*lip+.019*flake);
+    ink+=nearCut*(line+.031*cut+.052*split+.034*tooth+.025*chip);
+    colour+=nearCut*vec3(.72,.29,-.31)*(.035*pale+.019*flake);
   }
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.48*small);
   return max(vec3(0.),c+pressure*(ink+colour));
@@ -124,11 +138,10 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     float arch=.73*stone.y-.18*s.x+.34*curl;
     float flow=moss(vec2(slant,arch))+.34*moss(vec2(slant*1.93,arch*2.17));
     float line=flow+.16*grove-.084;
-    float width=.038+min(.26,1.67*pitch);
-    float dark=1.-smoothstep(.004,width,abs(line));
-    float lit=1.-smoothstep(.004,width,abs(line+.107));
+    float dark=smoothstep(.09,.41,line);
+    float lit=smoothstep(.11,.36,-flow+.38*grove);
     float broken=smoothstep(-.16,.34,curl+.29*bend);
-    float vein=(.092*lit-.163*dark)*broken;
+    float vein=(.061*lit-.108*dark)*broken;
     float stipple=moss(stone*vec2(18.7,11.1)+vec2(1.39*flow,.72*grove));
     float hair=moss(vec2(7.6*slant+.61*stipple,6.2*arch+.41*grit));
     float veryNear=1.-smoothstep(.007,.036,pitch);
@@ -142,17 +155,16 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     grain+=local*(vein+veryNear*dusty);
   }
   // A third, transverse cut breaks up grazing streaks on the reverse
-  // slope. The paired light and dark lips follow the actual 3D surface.
+  // slope. Separate the pools of dark ink and light mineral grains.
   float nearRock=1.-smoothstep(.019,.088,pitch);
   if(nearRock>.001 && detailPixels>0.){
     vec2 crossCut=vec2(.71*p.x-.48*p.z+.45*p.y, .44*p.x+.83*p.z+.19*p.y);
     float fault=moss(crossCut*vec2(1.98,3.11)+vec2(.58*fold,.61*bend));
     float facet=moss(s*vec2(2.68,1.24)+.7*fault)+.48*fault;
     float split=facet+.14*wash-.063;
-    float band=.028+clamp(pitch*1.84,.006,.115);
     float rim=smoothstep(-.21,.36,grove-.32*bend);
-    float notch=1.-smoothstep(.002,band,abs(split));
-    float lip=1.-smoothstep(.002,band*.84,abs(split+.088));
+    float notch=smoothstep(.13,.40,split);
+    float lip=smoothstep(.15,.43,fault-.28*split);
     float crumb=moss(8.96*crossCut+.57*facet)+.45*moss(14.41*s-.51*wash);
     grain+=nearRock*(.086*fault+.045*facet+.084*crumb+(.085*lip-.153*notch)*rim);
   }
@@ -173,7 +185,7 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
     if(scaleInk>.001) {
       vec2 quartz=vec2(.62*p.x-.32*p.y+.76*p.z, .83*p.y+.41*p.z-.39*p.x);
       float grit2=moss(18.62*quartz+vec2(.34*wash2,.38*lapis))+.56*moss(23.1*transverse+.35*cleft);
-      float edge=1.-smoothstep(.018,.12,abs(lapis+.21*grit2-.105));
+      float edge=smoothstep(.16,.49,lapis+.31*grit2);
       float fillet=smoothstep(-.06,.43,cleft+.41*wash2);
       chipInk=scaleInk*(.083*lapis+.044*pale-.107*edge*fillet+
         (1.-smoothstep(.008,.033,pitch))*.092*grit2);
@@ -230,8 +242,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     vec2 layer=vec2(.53*p.x+.31*p.z,ledge);
     float veins=moss(vec2(1.14*layer.x+.36*ledge+1.8*A,layer.y*.31+.5*B));
     float cut=moss(vec2(layer.x*.61+.47*B,layer.y*3.17+.65*A+.2*veins));
-    float contour=abs(cut+.25*veins-.08);
-    float edge=1.-smoothstep(.016,.11,contour);
+    float edge=smoothstep(.15,.43,cut+.25*veins);
     float core=smoothstep(-.09,.27,veins+.35*B);
     float mica=moss(vec2(24.*layer.x+3.*C,17.*ledge+1.7*B));
     float powder=moss(39.*b+vec2(3.*C,2.*D));
