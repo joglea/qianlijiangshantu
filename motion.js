@@ -63,7 +63,7 @@ export function animate(spark, mat, clock) {
    }
    bool endStroke=(actor&524288u)!=0u;
    bool splitBody=(actor&1048576u)!=0u;
-   if(endStroke && (detailPixels<=0. || -viewCenter.z>1200.))return;
+   if(endStroke && (reverseGain<.001 || detailPixels<=0. || -viewCenter.z>1200.))return;
    bool refined=false;
    if ((movementGain>.001 || banks>.001 || art>.001) && (!isOrthographic || detailPixels>0.) && -viewCenter.z < 3400.) {
       // Preserve every splat in the selected interval, including crew.

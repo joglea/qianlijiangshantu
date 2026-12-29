@@ -70,6 +70,19 @@ export function makeRenderer(canvas) {
   noise.minFilter = noise.magFilter = T.LinearFilter;
   noise.wrapS = noise.wrapT = T.RepeatWrapping;
   noise.needsUpdate = true;
+  // A periodic, isotropic pigment volume. Hardware trilinear filtering
+  // averages the octaves that fall below the projected pixel footprint.
+  const volume = new Uint8Array(64 ** 3);
+  for (let i = 0; i < volume.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    volume[i] = seed >>> 24;
+  }
+  const grain = new T.Data3DTexture(volume, 64, 64, 64);
+  grain.format = T.RedFormat;
+  grain.wrapS = grain.wrapT = grain.wrapR = T.RepeatWrapping;
+  grain.magFilter = T.LinearFilter;
+  grain.minFilter = T.LinearMipmapLinearFilter;
+  grain.generateMipmaps = grain.needsUpdate = true;
   mat.fragmentShader = mat.fragmentShader
     .replace("void main() {", pigment + "\nvoid main() {")
     .replace(
@@ -105,6 +118,7 @@ export function makeRenderer(canvas) {
     inspectScale: { value: 0 },
     detailPixels: { value: 0 },
     paperNoise: { value: noise },
+    mineralGrain: { value: grain },
     voyage: u.clockS,
     distVeil: { value: 0 },
     away: { value: 0 },
@@ -303,11 +317,12 @@ export function makeRenderer(canvas) {
       mat3 crossCov=cov3D*J;
       vec2 slope=vec2(crossCov[0].z,crossCov[1].z)*mat2(d,-b,-b,a)/max(det,.0000001);
       float gradient=length(slope*focal)/max(.001,-viewCenter.z);
-      float keep=inversesqrt(1.+.56*gradient*gradient);
+      float keep=inversesqrt(1.+1.45*gradient*gradient);
       shift-=(viewCenter/viewCenter.z)*shift.z*macroInk*(1.-keep);
     }
     brushWorld=wp+transpose(mat3(viewMatrix))*shift;
     float fine=vapor?0.:art*(1.-smoothstep(220.,1380.,-viewCenter.z));
+    fine=max(fine,art*macroInk);
     float small=1.-smoothstep(.058,.26,min(scales.x,scales.y));
     // Close views of a solid mountain get a separate 3D pigment field.
     float mountainInk=actor==65534u || actor==65531u?1.:0.;

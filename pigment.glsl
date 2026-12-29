@@ -3,10 +3,56 @@
 in vec3 brushWorld;
 flat in vec4 brushWeights;
 uniform sampler2D paperNoise;
+uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
 uniform float reverseGain;
 float moss(vec2 uv) {return textureLod(paperNoise,fract(uv/256.),0.).r-.5;}
+// Sample a continuous 3D volume instead of dragging a projected brush
+// line across an edge-on surface. Pitch is the pixel size in scene units.
+float crystal(vec3 p, float pitch) {
+  float lod=log2(max(1.,pitch*1.42));
+  return textureLod(mineralGrain,p/64.,lod).r-.5;
+}
+vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
+  // Independent, orthogonal bases for the cut and the deposited pigment.
+  // Only the broad wash follows gravity. The finer grains are equiaxed.
+  vec3 r=mat3(2.,2.,-1., -2.,1.,-2., -1.,2.,2.)*p/3.;
+  vec3 s=mat3(1.,-2.,2., 2.,2.,1., -2.,1.,2.)*p/3.;
+  float field=crystal(.62*r,pitch*.62);
+  float tint=crystal(.98*s+vec3(.3,-.4,.5)*field,pitch);
+  float wash=crystal(vec3(.95,.62,1.24)*p+vec3(.51*field,tint,-field),pitch*1.35);
+  float bend=field+.63*wash;
+  float bed=crystal(2.19*s+vec3(.71*tint,.51*bend,.47*field),pitch*2.37);
+  float cut=crystal(3.83*r+vec3(.37*bed,-.4*tint,.52*bend),pitch*4.1);
+  float crack=.78*bed+.58*cut+.32*wash-.096;
+  float w=.031+min(.12,1.38*pitch);
+  float dark=1.-smoothstep(.001,w,abs(crack));
+  float light=1.-smoothstep(.001,w,abs(crack+.104));
+  float dry=smoothstep(.0,.31,tint+.54*cut)*(1.-smoothstep(.05,.19,pitch));
+  // Short interrupted touches along the slope. Break the outline at
+  // changes in the rock wash, so it cannot form closed contour rings.
+  vec3 slope=vec3(p.x+.19*p.y,.51*p.y,p.z-.21*p.y);
+  float fibre=crystal(4.86*slope+vec3(.68*bend,.55*bed,.42*tint),pitch*5.4);
+  float split=crystal(9.24*slope+vec3(.52*fibre,.47*cut,.57*bend),pitch*10.);
+  float stroke=smoothstep(.17,.38,fibre+.58*split)*smoothstep(-.16,.23,bed+.65*wash);
+  float ink=.058*field+.054*tint+.067*wash+.061*bed+.061*cut
+        +dry*(.045*light-.091*dark)*smoothstep(-.19,.18,fibre+.48*wash)
+        +.084*fibre+.066*split-.119*stroke;
+  float fleck=crystal(8.73*s+vec3(.45*cut,.51*wash,.45*bed),pitch*9.);
+  float tooth=crystal(17.71*r+.46*fleck,pitch*18.);
+  float chip=crystal(26.4*s+.63*cut,pitch*27.);
+  float dots=smoothstep(.21,.39,fleck+.52*tooth)*smoothstep(-.14,.27,wash+.38*chip);
+  ink+=.081*fleck+.088*tooth+.076*chip-.083*dots;
+  if(pitch<.06) {
+    float grain=crystal(49.3*r+.38*tooth,pitch*50.);
+    float dust=crystal(93.57*s+.42*chip,pitch*94.);
+    ink+=(1.-smoothstep(.018,.06,pitch))*(.085*grain+.078*dust);
+  }
+  vec3 colour=vec3(-.029,.008,.027)*(tint+.44*cut)+vec3(.043,.016,-.017)*wash;
+  float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.48*small);
+  return max(vec3(0.),c+pressure*(ink+colour));
+}
 // A broken colour field evaluated in the actual splat tangent plane.
  // Three crossing axes keep one-dimensional streaks off edge-on rock.
 vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
@@ -109,7 +155,13 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
 }
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
-  if(w.w>.005 && w.x>.005)return mix(c,stoneInk(p,c,w.y,footprint),w.x*w.w);
+  if(w.w>.005 && w.x>.005){
+    float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
+    if(gain>=.999)return mix(c,brokenWash(p,c,w.y,footprint),w.x*w.w);
+    vec3 value=stoneInk(p,c,w.y,footprint);
+    if(gain>.001)value=mix(value,brokenWash(p,c,w.y,footprint),gain);
+    return mix(c,value,w.x*w.w);
+  }
   if(w.x<.006)return c;
   float grain=0.;
   // Crossing ink contours lie in a 3D coordinate field. Neither the position

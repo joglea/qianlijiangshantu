@@ -35,6 +35,9 @@ const keys = [
 const save = () =>
   fs.writeFileSync(root + "slopes.json", JSON.stringify(report, null, 1));
 p.on("pageerror", (e) => report.errors.push(e.message.slice(0, 150)));
+p.on("console", (e) => {
+  if (e.type() === "error") report.errors.push(e.text().slice(0, 350));
+});
 p.on("response", (r) => {
   if (!r.ok() && r.status() !== 304) report.errors.push(r.url());
 });
