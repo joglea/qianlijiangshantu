@@ -1179,6 +1179,8 @@ async function init() {
       live: atlas.live.size,
       packing: { ...packingStats },
       fastTravel: state.fastTravel,
+      sortCapacity: spark.current.maxSplats,
+      sortRecords: spark.current.numSplats,
       queued: atlas.queue.size,
       draw: r.info.render.calls,
       visible: spark.visible,

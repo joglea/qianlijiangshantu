@@ -40,6 +40,10 @@ checks/v19/*
 checks/v20/*
 !checks/v20/*.mjs
 !checks/v20/gallery.html
+!checks/v21/
+checks/v21/*
+!checks/v21/*.mjs
+!checks/v21/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

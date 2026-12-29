@@ -32,6 +32,8 @@ export function makeRenderer(canvas) {
   scene.add(spark);
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const travelLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  let target = layer;
   const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
   overviewCam.aspect = 13562 / 580;
@@ -365,6 +367,10 @@ export function makeRenderer(canvas) {
     cam.aspect = ortho.aspect = w / h;
     r.setSize(W, H, false);
     layer.setSize(W, H);
+    // Keep both buffers resident. Sprinting need not supersample beyond
+    // the display's native pixel grid, even on a 1x desktop.
+    const native = Math.min(k, Math.max(devicePixelRatio, 1));
+    travelLayer.setSize(Math.round(w * native), Math.round(h * native));
     u.pixel.value.set(1 / W, 1 / H);
     u.portrait.value = +!!(W < H);
   }
@@ -372,6 +378,10 @@ export function makeRenderer(canvas) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
     mat.uniforms.fastTravel.value = state.fastTravel || 0;
+    target =
+      s.flight && state.fastTravel > 0.5 && travelLayer.width < layer.width
+        ? travelLayer
+        : layer;
     mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
       ? state.fit
@@ -427,7 +437,7 @@ export function makeRenderer(canvas) {
     mat.uniforms.distVeil.value = s.radius;
     mat.uniforms.detailPixels.value =
       (state.isolated || (camera === cam && s.mist !== undefined)) && !state.raw
-        ? (layer.height * s.radius) / Math.max(s.span, 0.001)
+        ? (target.height * s.radius) / Math.max(s.span, 0.001)
         : 0;
     mat.uniforms.away.value = state.isolated
       ? 0
@@ -490,8 +500,19 @@ export function makeRenderer(canvas) {
     return camera;
   }
   function draw(camera, band = null) {
-    r.setRenderTarget(layer);
-    r.render(scene, camera);
+    u.sceneInk.value = target.texture;
+    u.pixel.value.set(1 / target.width, 1 / target.height);
+    r.setRenderTarget(target);
+    // Let the in-flight sort finish before generating another multi-million
+    // record buffer. Projection, motion and shading still run every frame.
+    const update = spark.autoUpdate;
+    if (mat.uniforms.fastTravel.value > 0.5 && spark.sorting)
+      spark.autoUpdate = false;
+    try {
+      r.render(scene, camera);
+    } finally {
+      spark.autoUpdate = update;
+    }
     r.setRenderTarget(null);
     r.render(post, screen);
     if (band) {

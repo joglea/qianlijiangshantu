@@ -643,13 +643,28 @@ export class Atlas {
     const now = performance.now();
     if (flying) {
       const small = innerWidth < 700;
+      // Spark pads each generator to a 2048-wide row. A speculative
+      // upgrade across row 4096 grows *each* extended accumulator by
+      // 144 MiB. Budget the actual packed records, including rock tips,
+      // rather than the original survey count. Leave room for fine marks
+      // attached after sync. Required models always take precedence.
+      const padded = (key) =>
+        2048 * Math.ceil((this.live.get(key)?.mesh.userData.size || 0) / 2048);
+      let headroom = 2048 * (4096 - 112);
+      for (const key of active) headroom -= padded(key);
+      const fits = (key, low) => {
+        const delta = padded(key) - (active.has(low) ? padded(low) : 0);
+        if (delta > headroom) return false;
+        headroom -= delta;
+        return true;
+      };
       let reserve = small ? 680000 : 1690000;
       for (const k of this.onDeck || []) {
         if (!this.predictMoving && !this.warmNear?.has(k)) continue;
         if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;
         const low = otherLevel(k);
         const n = peaks[k.slice(4)].count;
-        if (!plan.has(low) || n > reserve) continue;
+        if (!plan.has(low) || n > reserve || !fits(k, low)) continue;
         reserve -= n;
         active.delete(low);
         active.delete("face" + k.slice(4));
@@ -666,7 +681,7 @@ export class Atlas {
           const row = this.live.get(k);
           if (!row || !plan.has(low) || !(row.keepUntil > now)) continue;
           const cost = peaks[k.slice(4)].count;
-          if (cost > spare) continue;
+          if (cost > spare || !fits(k, low)) continue;
           spare -= cost;
           active.delete(low);
           active.add(k);

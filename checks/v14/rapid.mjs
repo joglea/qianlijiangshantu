@@ -122,6 +122,8 @@ try {
             eye: s.eye,
             frames: s.frames,
             splats: s.count,
+            sortCapacity: s.sortCapacity,
+            sortRecords: s.sortRecords,
             fastTravel: s.fastTravel,
             queue: s.queued,
             target: s.target,
