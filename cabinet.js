@@ -4,7 +4,7 @@ import { makeRenderer } from "./renderer";
 import { Closeup } from "./closeup";
 import { read } from "./atlas";
 export function cabinet(canvas) {
-  const { scene, spark, resize, setup, draw } = makeRenderer(canvas);
+  const { scene, spark, resize, setup, draw, rocks } = makeRenderer(canvas);
   const fine = new Closeup(scene);
   let mesh,
     active = false,
@@ -212,9 +212,14 @@ export function cabinet(canvas) {
     // A deliberate close zoom can then resolve the finer dry brush.
     state.fit = fit;
     draw(setup(pose, state));
+    if (base?.crest) {
+      canvas.dataset.rockCount = String(rocks.count);
+      canvas.dataset.rockPending = rocks.pending ? "1" : "0";
+    }
     frame = requestAnimationFrame(paint);
   }
   function stop() {
+    rocks.reset();
     fine.reset();
     seq++;
     cancelAnimationFrame(frame);

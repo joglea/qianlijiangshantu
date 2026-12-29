@@ -30,8 +30,18 @@ function fail(err) {
   $("loading").querySelector("i").hidden = true;
 }
 async function init() {
-  const { scene, spark, r, cam, ortho, resize, setup, draw, motionStatus } =
-    makeRenderer(canvas);
+  const {
+    scene,
+    spark,
+    r,
+    cam,
+    ortho,
+    resize,
+    setup,
+    draw,
+    motionStatus,
+    rocks,
+  } = makeRenderer(canvas);
   let aspect = 1,
     frames = 0,
     auto = false,
@@ -1179,6 +1189,13 @@ async function init() {
       live: atlas.live.size,
       packing: { ...packingStats },
       fastTravel: state.fastTravel,
+      rockCount: rocks.count,
+      rockPending: rocks.pending,
+      rockTiers: rocks.patch?.userData.tiers,
+      rockSources: rocks.patch?.userData.cellsOf.map((g) => [
+        g.name,
+        g.hi - g.lo,
+      ]),
       sortCapacity: spark.current.maxSplats,
       sortRecords: spark.current.numSplats,
       queued: atlas.queue.size,

@@ -1,6 +1,6 @@
 // Estimated conditional mean of a point inside the projected Gaussian. It
 // interpolates across the footprint and stays in world units as the camera moves.
-in vec3 brushWorld;
+in vec3 brushWorld,rockLocal;
 flat in vec4 brushWeights;
 uniform sampler2D paperNoise;
 uniform highp sampler3D mineralGrain;
@@ -96,7 +96,48 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
     ink+=nearCut*(line+.031*cut+.052*split+.034*tooth+.025*chip);
     colour+=nearCut*vec3(.72,.29,-.31)*(.035*pale+.019*flake);
   }
-  float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.48*small);
+  // Close rock planes carry nested strokes at fixed world scales.
+  // Gate the fine layers by the local projected footprint so a steep
+  // surface cannot turn them into long screen-space filaments.
+  float nearSlab=1.-smoothstep(.008,.044,pitch);
+  if(nearSlab>.001){
+    vec3 seam=vec3(.74*p.x+.67*p.z,p.y-.17*p.x,.74*p.z-.67*p.x+.29*p.y);
+    vec3 cutPlane=seam*vec3(22.,6.,17.)+vec3(.75*bed+.56*chip,.51*wash,.64*bend);
+    float slab=crystal(cutPlane,24.*pitch);
+    float ledge=crystal(35.3*r+.78*slab,36.*pitch);
+    float flake=crystal(64.*s+vec3(.64*slab,.51*cut,.83*ledge),67.*pitch);
+    float crackle=slab+.33*ledge+.18*flake;
+    float ridge=smoothstep(.063,.34,crackle)*smoothstep(-.12,.2,fibre+.65*wash+.37*ledge);
+    float mica=smoothstep(.15,.37,ledge-.49*slab+.37*flake)*smoothstep(-.18,.13,chip+.36*cut);
+    float pigment=.144*slab+.122*ledge+.106*flake+.095*mica-.143*ridge;
+    float fine=1.-smoothstep(.0028,.015,pitch);
+    if(fine>.001){
+      float edge=crystal(seam*vec3(87.,32.,75.)+vec3(.71*ledge,.82*slab,.61*chip),90.*pitch);
+      float quartz=crystal(143.*r+.75*edge,151.*pitch);
+      float grain=crystal(231.*s+.54*quartz,237.*pitch);
+      float dent=smoothstep(.16,.41,edge+.53*quartz+.23*grain)*smoothstep(-.13,.14,slab+.48*chip);
+      // Integer periods divide the 16-unit local frame exactly. Split
+      // lifted, sloping facets with a bundle of tapered dry brush tips.
+      vec3 local=vec3(4.*rockLocal.x+3.*rockLocal.z,5.*rockLocal.y-rockLocal.x,
+                       4.*rockLocal.z-3.*rockLocal.x);
+      vec3 fold=local*vec3(16.,4.,12.)+vec3(.57*slab,.59*ledge,.6*edge);
+      float plane=crystal(fold,pitch*85.);
+      float strata=crystal(fold*2.+.63*plane,pitch*168.);
+      float press=smoothstep(-.15,.19,edge+.47*slab+.21*ledge);
+      float taper=smoothstep(.095,.3,plane+.37*strata+.21*quartz)*press;
+      float tip=crystal(local*vec3(64.,16.,56.)+.74*plane,pitch*324.);
+      float glint=smoothstep(.14,.35,strata-.46*plane+.32*tip);
+      float micro=1.-smoothstep(.0018,.007,pitch);
+      float bristle=crystal(local*vec3(104.,32.,92.)+.58*tip,pitch*528.);
+      float broken=smoothstep(.035,.31,tip+.53*bristle)*smoothstep(-.14,.13,plane+.3*grain);
+      pigment+=fine*(.086*edge+.093*quartz+.075*grain+.026-.075*dent+
+                  .126*plane+.098*strata-.183*taper+.083*glint+
+                  micro*(.13*tip+.133*bristle-.164*broken+.022));
+    }
+    ink+=nearSlab*pigment;
+    colour+=nearSlab*(vec3(.024,.009,-.016)*mica+vec3(-.021,-.006,.012)*ridge);
+  }
+  float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-(.48-.32*nearSlab)*small);
   return max(vec3(0.),c+pressure*(ink+colour));
 }
 // A broken colour field evaluated in the actual splat tangent plane.
@@ -210,6 +251,8 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
 }
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
+  if(w.w>.5 && reverseGain>.0)
+    footprint=max(length(dFdx(rockLocal)),length(dFdy(rockLocal)));
   // Long translations sweep the finest bristles across many pixels in
   // one frame. Retain object-space pigment at three coarser scales.
   float rush=w.z<.001?fastTravel:0.;

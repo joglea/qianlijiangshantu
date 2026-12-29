@@ -4,6 +4,7 @@ import silk from "./silk.glsl?raw";
 import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
+import { RockDetail } from "./rock-detail";
 import { animate } from "./motion";
 import { nibGLSL } from "./rock-grain";
 export function makeRenderer(canvas) {
@@ -30,6 +31,7 @@ export function makeRenderer(canvas) {
   });
   spark.readPause = spark.sortPause = spark.sortDelay = 0;
   scene.add(spark);
+  const rocks = new RockDetail(scene, spark);
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const travelLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
@@ -123,6 +125,7 @@ export function makeRenderer(canvas) {
     detailPixels: { value: 0 },
     fastTravel: { value: 0 },
     registeredInk: { value: 0 },
+    cellGain: { value: 0 },
     scrollBounds: { value: false },
     paperNoise: { value: noise },
     mineralGrain: { value: grain },
@@ -138,7 +141,7 @@ export function makeRenderer(canvas) {
       "void main() {",
       "uniform bool scrollBounds;\n" +
         nibGLSL +
-        "\nout vec3 brushWorld; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
+        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
@@ -179,6 +182,16 @@ export function makeRenderer(canvas) {
          scales=mix(scales,core,resolve);
          rgba.a*=1.-.16*resolve;
        }
+     }
+   }
+   // A centre only contracts once the matching children are actually
+   // in Spark's sorted display. Preserve a translucent core under them.
+   if(!chip && splitReady && cellGain>0. && stone){
+     uint word=splatIndex>>5u;
+     uint flags=texelFetch(splitMap,ivec2(word&1023u,word>>10u),0).r;
+     if((flags&(1u<<(splatIndex&31u)))!=0u){
+       scales.xy*=1.-.14*cellGain;
+       rgba.a*=1.-.33*cellGain;
      }
    }
    bool vapor=actor==65533u;
@@ -336,7 +349,10 @@ export function makeRenderer(canvas) {
       float keep=inversesqrt(1.+1.45*gradient*gradient);
       shift-=(viewCenter/viewCenter.z)*shift.z*macroInk*(1.-keep);
     }
-    brushWorld=wp+transpose(mat3(viewMatrix))*shift;
+    vec3 worldShift=transpose(mat3(viewMatrix))*shift;
+    brushWorld=wp+worldShift;
+    // Keep the sub-millimetre derivative in a small, periodic frame.
+    rockLocal=(wp-16.*floor(cameraPosition/16.))+worldShift;
     float fine=vapor?0.:art*(1.-smoothstep(220.,1380.,-viewCenter.z));
     fine=max(fine,art*macroInk);
     float small=1.-smoothstep(.058,.26,min(scales.x,scales.y));
@@ -392,6 +408,7 @@ export function makeRenderer(canvas) {
       s.flight && state.fastTravel > 0.5 && travelLayer.width < layer.width
         ? travelLayer
         : layer;
+    mat.uniforms.cellGain.value = rocks.update(s, state, camera, target.height);
     mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
       ? state.fit
@@ -565,6 +582,7 @@ export function makeRenderer(canvas) {
     resize,
     setup,
     draw,
+    rocks,
     motionStatus: movement.status,
   };
 }

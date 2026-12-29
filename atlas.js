@@ -118,6 +118,8 @@ export async function read(key, x, range = null) {
     mesh.userData.grove = baseEnd + ridgeCount + relief[key].rock;
     mesh.userData.treeCount = relief[key].trees;
   }
+  if (/^(peak|shore|near|rock)\d+$/.test(key))
+    mesh.userData.cells = bytes.subarray(0, n * 16);
   if (hasDetail(key)) mesh.userData.strokes = bytes;
   mesh.userData.motionOffset = offset;
   if (range?.crest) {

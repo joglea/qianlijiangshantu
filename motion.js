@@ -32,6 +32,13 @@ export function animate(spark, mat, clock) {
   let index = page(),
     version = -3,
     revision = 0;
+  let bits = texture(
+    new Uint32Array(1),
+    1,
+    1,
+    T.RedIntegerFormat,
+    T.UnsignedIntType,
+  );
   const phase = { value: 0 };
   const fallsByKey = new Map(),
     limits = [];
@@ -87,6 +94,8 @@ export function animate(spark, mat, clock) {
       }),
     },
     waterLayers: { value: 15 },
+    splitMap: { value: bits },
+    splitReady: { value: false },
     motionMap: { value: index },
     actorTable: { value: attributes },
     movementGain: phase,
@@ -97,7 +106,8 @@ export function animate(spark, mat, clock) {
   mat.vertexShader = mat.vertexShader
     .replace(
       "void main() {",
-      movement +
+      "uniform highp usampler2D splitMap; uniform bool splitReady; uniform float cellGain;\n" +
+        movement +
         "\n" +
         cascades.replaceAll("POOL_COUNT", landings.length) +
         "\n" +
@@ -116,6 +126,12 @@ export function animate(spark, mat, clock) {
        abs(projectionMatrix[2].xy)+vec2(clipXY);
    if(viewCenter.z>13. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+13.*pad)))return;
    uint actor=motionId(splatIndex);
+   bool chip=(actor&8388608u)!=0u;
+   if(chip){
+     if(cellGain<=0.)return;
+     actor&=~8388608u;
+     rgba.a*=cellGain;
+   }
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;
    uint materialId=actor&65535u;
@@ -207,16 +223,51 @@ export function animate(spark, mat, clock) {
     }
     const table = index.image.data;
     table.fill(0);
+    const children = display.mapping.find(({ node }) => node.userData.cellsOf);
+    mat.uniforms.splitReady.value = !!children;
+    if (children) {
+      const height = Math.max(1, Math.ceil(display.numSplats / 32768));
+      if (bits.image.width !== 1024 || bits.image.height < height) {
+        bits.dispose();
+        bits = texture(
+          new Uint32Array(height * 1024),
+          1024,
+          height,
+          T.RedIntegerFormat,
+          T.UnsignedIntType,
+        );
+        mat.uniforms.splitMap.value = bits;
+      }
+      bits.image.data.fill(0);
+      for (const g of children.node.userData.cellsOf) {
+        const row = display.mapping.find(({ node }) => node.name === g.name);
+        if (!row) continue;
+        for (const i of g.ids) {
+          const k = row.base + i;
+          bits.image.data[k >>> 5] |= 1 << (k & 31);
+        }
+      }
+      bits.needsUpdate = true;
+    }
     batch = 0;
     for (const { node, base, count } of display.mapping) {
       const key = node.name;
-      const spans = fallsByKey.has(key)
-        ? [
-            ...(marks.ranges[key] || []),
-            ...fallsByKey.get(key),
-            ...(node.userData.cascades || []),
-          ]
-        : marks.ranges[key];
+      const spans =
+        node.userData.cellsOf?.map((g) => {
+          const material = g.name.startsWith("peak")
+            ? 64000 + profileIndex.get(g.name.slice(-4))
+            : g.name.startsWith("rock")
+              ? 65535
+              : 1;
+          return [g.lo, g.hi, 8388608 + material + (g.front ? 4194304 : 0)];
+        }) ??
+        (fallsByKey.has(key)
+          ? [
+              ...(marks.ranges[key] || []),
+              ...fallsByKey.get(key),
+              ...(node.userData.cascades || []),
+            ]
+          : marks.ranges[key]);
       const water = /^(near|far|shore|flank)\d+$/.test(key);
       // Reserve a non-actor value for shared reverse terrain. The same
       // accumulator lookup already distinguishes the shore and water.

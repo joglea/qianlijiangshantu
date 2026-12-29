@@ -1,0 +1,204 @@
+import { PackedSplats, SplatMesh } from "@sparkjsdev/spark";
+import { MathUtils } from "three";
+import peaks from "./peaks.json";
+
+// One bounded patch shared by orbit, slow flight and the object cabinet.
+// Worker source copies persist only while their corresponding tile is wanted.
+export class RockDetail {
+  constructor(scene, spark) {
+    this.scene = scene;
+    this.spark = spark;
+    this.known = new Set();
+    this.current = null;
+    this.pending = false;
+    this.count = 0;
+  }
+  clear() {
+    if (this.patch) {
+      this.scene.remove(this.patch);
+      this.patch.dispose();
+      this.patch = null;
+    }
+    this.count = 0;
+    this.current = null;
+    this.done = null;
+    this.pending = false;
+  }
+  reset() {
+    this.clear();
+    this.worker?.terminate();
+    this.worker = null;
+    this.job = null;
+    this.known.clear();
+  }
+  fail(error) {
+    console.warn("Rock subdivision unavailable", error);
+    this.reset();
+    this.disabled = true;
+  }
+  update(s, state, camera, height) {
+    const ortho = camera.isOrthographicCamera;
+    const close = state.isolated
+      ? state.fit && s.span / state.fit < 0.68
+      : s.mist !== undefined &&
+        !s.canonical &&
+        !s.objectId &&
+        (s.span < 49 || (s.flight && s.span < 88));
+    const enabled =
+      !this.disabled &&
+      close &&
+      !state.flat &&
+      !state.raw &&
+      !(state.fastTravel > 0.01);
+    if (!enabled) {
+      if (this.current) this.clear();
+      return 0;
+    }
+    const sources = [];
+    for (const m of this.scene.children) {
+      if (!m.userData.cells) continue;
+      const p = peaks[m.name.slice(4)];
+      let score;
+      if (p) {
+        const gap = p.center.map((a, i) =>
+          Math.max(0, Math.abs(a - s.target.getComponent(i)) - 0.5 * p.size[i]),
+        );
+        score =
+          (s.mountain === m.name ? -1000 : 0) +
+          Math.hypot(...gap) +
+          0.1 * s.target.distanceTo(m.position);
+        if (score > 160 && !state.isolated) continue;
+      } else {
+        const d = Math.min(
+          Math.abs(s.target.x - m.position.x),
+          Math.abs(camera.position.x - m.position.x),
+        );
+        if (d > 236) continue;
+        score = 16 + 0.09 * d;
+      }
+      sources.push([score, m]);
+    }
+    sources.sort((a, b) => a[0] - b[0]);
+    const small = innerWidth < 700;
+    const meshes = sources.slice(0, small ? 3 : 4).map((x) => x[1]);
+    if (!meshes.length) {
+      this.clear();
+      return 0;
+    }
+    const gain = state.isolated
+      ? 1 - MathUtils.smoothstep(s.span / state.fit, 0.36, 0.68)
+      : 1 -
+        MathUtils.smoothstep(s.span, s.flight ? 52 : 32, s.flight ? 88 : 49);
+    const e = camera.matrixWorld.elements;
+    const view = {
+      eye: camera.position.toArray(),
+      right: e.slice(0, 3),
+      up: e.slice(4, 7),
+      back: e.slice(8, 11),
+      ortho,
+      span: s.span,
+      tan: (0.5 * s.span) / s.radius,
+      pixels: height,
+      aspect: camera.aspect,
+      budget: small ? 28672 : 65536,
+    };
+    const key = meshes.map((m) => m.uuid).join() + "/" + ortho + "/" + height;
+    const old = this.current;
+    const same = old && old.key === key;
+    const unchanged =
+      same &&
+      Math.abs(Math.log(old.view.span / s.span)) < 0.105 &&
+      Math.abs(old.view.aspect - view.aspect) < 0.04 &&
+      view.eye.every(
+        (v, i) => Math.abs(v - old.view.eye[i]) < 0.068 * s.span,
+      ) &&
+      view.back.every(
+        (v, i) => Math.abs(v - old.view.back[i]) < 0.06 * view.tan,
+      );
+    if (!same) this.clear();
+    if (!unchanged) this.current = { meshes, view, key };
+    if (!this.job && this.done !== this.current) this.start(this.current);
+    if (this.disabled) return 0;
+    this.pending =
+      this.done !== this.current ||
+      (!!this.patch &&
+        !this.spark.display.mapping.some((r) => r.node === this.patch));
+    return gain;
+  }
+  start(job) {
+    this.job = job;
+    try {
+      if (!this.worker) {
+        this.worker = new Worker(
+          new URL("./stone.worker.js", import.meta.url),
+          { type: "module" },
+        );
+        this.worker.onmessage = ({ data }) =>
+          this.accept(data).catch((err) => this.fail(err));
+        this.worker.onerror = (e) => {
+          e.preventDefault();
+          this.fail(e.message);
+        };
+      }
+      const transfers = [];
+      const sources = job.meshes.map((m) => {
+        if (this.known.has(m.name)) return { name: m.name };
+        const bytes = m.userData.cells.slice();
+        transfers.push(bytes.buffer);
+        return {
+          name: m.name,
+          bytes,
+          origin: m.position.toArray(),
+          front: m.userData.frontCount || 0,
+          terrain: !m.name.startsWith("peak"),
+        };
+      });
+      this.known = new Set(sources.map((s) => s.name));
+      this.worker.postMessage({ sources, view: job.view }, transfers);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async accept(result) {
+    const job = this.job;
+    if (result.error) throw Error(result.error);
+    if (!job) return;
+    if (job.key === this.current?.key) {
+      let m = null;
+      if (result.count) {
+        m = new SplatMesh({
+          packedSplats: new PackedSplats({
+            packedArray: new Uint32Array(result.buffer),
+            numSplats: result.count,
+            maxSplats: result.buffer.byteLength / 16,
+          }),
+          enableLod: false,
+          raycastable: false,
+          editable: false,
+        });
+        await m.initialized;
+        if (this.job !== job || job.key !== this.current?.key) {
+          m.dispose();
+          if (this.job === job) this.job = null;
+          return;
+        }
+        m.position.fromArray(result.anchor);
+        m.name = "stone-cells";
+        m.userData = {
+          cellsOf: result.spans,
+          tiers: result.tiers,
+          size: result.count,
+        };
+        this.scene.add(m);
+      }
+      if (this.patch) {
+        this.scene.remove(this.patch);
+        this.patch.dispose();
+      }
+      this.patch = m;
+      this.count = result.count;
+      this.done = job;
+    }
+    this.job = null;
+  }
+}
