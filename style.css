@@ -304,6 +304,42 @@ header button {
 #raw[aria-pressed="true"] {
   color: var(--gold);
 }
+#sky { margin-right:clamp(14px,2.45vw,36px) }
+#sky[aria-pressed="true"] {color:var(--gold)}
+#skyEntry { color:#78512f; font-size:16px; padding:0 0 14px }
+.overview #objectLink, .overview #guidance {display:none}
+#skyBand {
+ position:absolute; left:var(--x); right:var(--x);
+ top:max(calc(env(safe-area-inset-top) + 61px),calc(4.5vh + 49px));
+ color:var(--paper); pointer-events:auto;
+}
+#strip {
+ position:relative; width:100%; aspect-ratio:13562/580;
+ box-shadow:0 0 0 1px #efd19d,0 3px 13px #21170555;
+}
+#extent {
+ position:absolute;top:-2px;bottom:-2px;pointer-events:none;
+ border:2px solid #fff3bf;box-shadow:0 0 0 1px #833b1b,0 0 6px #1a281ad1;
+}
+#sweep {
+ position:absolute; left:0;top:-8px;width:100%; height:calc(100% + 4px);
+ min-height:40px; opacity:0; cursor:ew-resize; margin:0; touch-action:none
+}
+#skyHint {font-size:13px;text-align:center;line-height:2;letter-spacing:.1em;text-shadow:0 1px 4px #102c22,0 0 6px #000;}
+@media(max-width:640px) {
+ #sky{margin-right:10px}
+ #folio svg{display:none}
+ #skyBand{top:max(calc(env(safe-area-inset-top) + 55px),55px)}
+ #skyHint{font-size:12px}
+}
+@media(max-width:440px) {
+ #sky{margin-left:8px}
+ #full{display:none}
+}
+@media(max-height:450px) {
+ #skyBand{top:48px}
+ #skyHint{display:none}
+}
 .title {
   position: absolute;
   left: 10%;

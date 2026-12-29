@@ -38,6 +38,7 @@
         <button id="folio" title="查看原卷物件图录">
           <svg><path d="M4 3h16v18H4zM8 3v18M12 8h4m-4 4h4" /></svg>图录
         </button>
+        <button id="sky" title="全卷俯览 · Y" aria-pressed="false">全景</button>
         <div class="tools">
           <button id="raw" title="正交视角 · 原画取色" aria-pressed="false">
             <svg>
@@ -66,6 +67,11 @@
           </button>
         </div>
       </header>
+      <div id="skyBand" hidden>
+        <div id="strip"><span id="extent"></span></div>
+        <input type="range" id="sweep" min="682" max="14244" step="any" aria-label="定位全卷俯览" />
+        <div id="skyHint">全卷俯览　·　点选上图移步，向下滚动拉远</div>
+      </div>
       <a id="objectLink" hidden></a>
       <div class="title">
         <div class="inscription">
@@ -166,6 +172,7 @@
       </section>
       <section id="closeups">
         <h2>近观山水</h2>
+        <button id="skyEntry">全卷俯览　·　原卷视角</button>
         <div id="stops"></div>
         <a id="allMountains" href="./mountains.html">山峰图录　·　128 处　↗</a>
         <a id="forms" href="./forms.html#M-0801">山势对照　·　环看主峰　↗</a>

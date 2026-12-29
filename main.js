@@ -42,6 +42,7 @@ async function init() {
     time: clamp(Number(params.get("t")) || 0, 0, 30),
     cover: !params.has("t"),
     flat: false,
+    overview: false,
     raw: false,
     dir: 0,
     fade: 0,
@@ -69,6 +70,7 @@ async function init() {
   function dimensions() {
     aspect = innerWidth / innerHeight;
     resize(innerWidth, innerHeight);
+    if (state.overview) limitProof();
   }
   dimensions();
   addEventListener("resize", dimensions);
@@ -85,6 +87,9 @@ async function init() {
     if (pose.objectId && !state.flat) {
       const p = pose.target;
       pose.buried = T.MathUtils.smoothstep(atlas.height(p.x, p.z) - p.y, 0, 7);
+      // V-0501 is in a recess behind an overlapping ridge. Preserve
+      // the entire falling stream while entering from its study view.
+      if (pose.objectId === "V-0501") pose.buried = 1;
     }
     pose.mist = nav ? $("mist").checked : undefined;
     pose.fineShore = $("fineShore").checked;
@@ -102,9 +107,15 @@ async function init() {
     cls("free", mode !== "story");
     cls("flying", mode === "fly" && !state.flat);
     cls("flat", state.flat);
+    cls("overview", state.overview);
+    $("skyBand").hidden = !state.overview;
+    $("sky").setAttribute("aria-pressed", String(state.overview));
     cls("playing", state.dir !== 0);
     cls("rewind", state.dir < 0);
-    $("raw").setAttribute("aria-pressed", String(state.flat));
+    $("raw").setAttribute(
+      "aria-pressed",
+      String(state.flat && !state.overview),
+    );
     ids.forEach((id) =>
       $(id).setAttribute("aria-pressed", String(id === mode && !state.flat)),
     );
@@ -132,6 +143,17 @@ async function init() {
     updateClock();
   }
   function updateClock() {
+    if (state.overview) {
+      const width = Math.min(13562, proof.span * aspect);
+      $("sweep").value = proof.target.x;
+      $("extent").style.width = (width / 13562) * 100 + "%";
+      $("extent").style.left =
+        ((proof.target.x - 682 - width / 2) / 13562) * 100 + "%";
+      $("skyHint").textContent =
+        innerWidth < 650
+          ? "全卷俯览　·　轻触选景　双指缩放"
+          : "全卷俯览　·　点选上图移步，滚轮缩放，按 F 飞入";
+    }
     const ratio = state.flat
       ? clamp(
           (14244 - 0.5 * proof.span * aspect - proof.target.x) /
@@ -156,7 +178,7 @@ async function init() {
     state.time = clamp(t, 0, 30);
     state.cover = cover;
     state.dir = dir;
-    state.flat = state.raw = false;
+    state.overview = state.flat = state.raw = false;
     mode = "story";
     nav = null;
     proof = null;
@@ -200,8 +222,14 @@ async function init() {
     if (m === mode && !state.flat) return;
     const s = snap();
     s.canonical = false;
+    const fromSky = state.overview;
+    if (state.overview) {
+      delete s.overview;
+      s.radius = Math.min(2500, s.span * 4.31);
+      s.tilt = pitch;
+    }
     stop();
-    state.flat = state.raw = false;
+    state.overview = state.flat = state.raw = false;
     mode = m;
     if (m === "orbit") {
       s.radius = s.dolly ?? 2.35 * s.span;
@@ -212,8 +240,8 @@ async function init() {
       delete s.handOff;
     } else {
       // Preserve a close-up's framing on entry into free flight.
-      if (!nav) s.radius = s.span * 1.92;
-      else s.dolly = nav.radius;
+      if (!nav && !fromSky) s.radius = s.span * 1.92;
+      else if (nav && !fromSky) s.dolly = nav.radius;
       if (s.objectId) {
         s.handOff = true;
         s.flightStart = eyeAt(s);
@@ -222,22 +250,23 @@ async function init() {
     nav = s;
     ui();
   }
-  function toggleProof() {
+  function toggleProof(overview = false) {
     stop();
-    if (!state.flat) {
+    if (!state.flat || state.overview !== overview) {
       const s = snap();
       const v = 400 + 0.405 * s.target.z - Math.cos(pitch) * s.target.y;
+      state.overview = overview;
       proof = {
-        ...s,
-        target: bank(s.target.x, clamp(v, 145, 435), 85),
-        span: Math.min(580, Math.max(225, s.span)),
+        overview,
+        target: bank(s.target.x, overview ? 290 : clamp(v, 145, 435), 85),
+        span: overview ? 580 : Math.min(580, Math.max(225, s.span)),
         radius: 2500,
         yaw: 0,
         tilt: pitch,
       };
       state.flat = state.raw = true;
       limitProof();
-    } else state.flat = state.raw = false;
+    } else state.overview = state.flat = state.raw = false;
     ui();
   }
   function limitProof() {
@@ -327,7 +356,29 @@ async function init() {
     );
     const right = new T.Vector3(Math.cos(nav.yaw), 0, -Math.sin(nav.yaw));
     nav.target.addScaledVector(right, x).addScaledVector(forward, z);
-    nav.target.y += y;
+    // High climbs keep the valley in sight. Elevate the eye around the
+    // point of interest instead of translating the focus into empty sky.
+    const was = nav.target.y + nav.radius * Math.sin(nav.tilt);
+    const up = Math.min(y, 1400 - was);
+    const hold =
+      !nav.objectId && nav.tilt > 0.065
+        ? Math.max(0, was + up - 305) - Math.max(0, was - 305)
+        : 0;
+    nav.target.y += up - hold;
+    if (hold) {
+      const oldRadius = nav.radius;
+      const flat = oldRadius * Math.cos(nav.tilt);
+      const rise = oldRadius * Math.sin(nav.tilt) + hold;
+      nav.tilt = Math.min(1.54, Math.atan2(rise, flat));
+      nav.radius = Math.hypot(flat, rise);
+      nav.span = clamp(nav.span * (nav.radius / oldRadius), 1, 1100);
+      forward.set(
+        -Math.sin(nav.yaw) * Math.cos(nav.tilt),
+        -Math.sin(nav.tilt),
+        -Math.cos(nav.yaw) * Math.cos(nav.tilt),
+      );
+      delete nav.axisTilt;
+    }
     const cp = nav.target.clone().addScaledVector(forward, -nav.radius);
     updateStudy(nav, cp);
     const floor = flightFloor(nav, atlas, cp.x, cp.z);
@@ -335,7 +386,7 @@ async function init() {
       new T.Vector3(
         clamp(cp.x, 598, 14376) - cp.x,
         clamp(cp.y, floor, 1400) - cp.y,
-        clamp(cp.z, -1760, 1980) - cp.z,
+        clamp(cp.z, -1760, 2450) - cp.z,
       ),
     );
   }
@@ -484,7 +535,18 @@ async function init() {
   };
   $("play").onclick = togglePlay;
   $("rev").onclick = () => play(-1);
-  $("raw").onclick = toggleProof;
+  $("raw").onclick = () => toggleProof();
+  $("sky").onclick = () => toggleProof(true);
+  $("skyEntry").onclick = () => {
+    pausedByModal = 0;
+    panel.close();
+    if (!state.overview) toggleProof(true);
+  };
+  $("sweep").oninput = () => {
+    if (!state.overview) return;
+    proof.target.x = Number($("sweep").value);
+    limitProof();
+  };
   const panel = $("panel");
   function modal(isIndex) {
     pausedByModal = state.dir;
@@ -647,7 +709,11 @@ async function init() {
       return;
     }
     if ("wasdqez".includes(k) || k === "shift" || k.startsWith("arrow")) {
-      if (e.target === $("scrub") && k.startsWith("arrow")) return;
+      if (
+        (e.target === $("scrub") || e.target === $("sweep")) &&
+        k.startsWith("arrow")
+      )
+        return;
       e.preventDefault();
       keys.add(k);
       if (k !== "shift" && (mode !== "fly" || state.flat)) change("fly");
@@ -655,6 +721,7 @@ async function init() {
     if (e.repeat) return;
     if (/^[1-6]$/.test(k)) travel((+k - 1) * 5);
     if (k === "h") clean();
+    if (k === "y") toggleProof(true);
     if (k === "j") $("nibs").checked = !$("nibs").checked;
     if (k === "v") $("mist").checked = !$("mist").checked;
     if (k === "l") $("fineShore").checked = !$("fineShore").checked;
@@ -673,7 +740,7 @@ async function init() {
     if (k === "r") travel(0, 0, true);
     if (k === "escape") {
       cls("clean", false);
-      if (state.flat) toggleProof();
+      if (state.flat) toggleProof(state.overview);
       else change("story");
     }
     if (k === "g") {
@@ -733,6 +800,8 @@ async function init() {
   }
   let last = 0,
     firstDraw;
+  let previousEye;
+  const velocity = new T.Vector3();
   function tick(now) {
     if (broken) return;
     const dt = Math.min(0.1, Math.max(0, (now - last) * 0.001));
@@ -776,7 +845,16 @@ async function init() {
     const s = snap();
     shotNow = s;
     const plan = atlas.plan(s, aspect, !!nav, state.flat);
-    atlas.sync(plan);
+    atlas.sync(plan, s.flight);
+    const currentEye = s.flight ? eyeAt(s) : null;
+    velocity.set(0, 0, 0);
+    if (currentEye && previousEye && dt > 0) {
+      velocity.subVectors(currentEye, previousEye).divideScalar(dt);
+      if (velocity.length() > 850) velocity.set(0, 0, 0);
+      velocity.clampLength(0, 540);
+    }
+    previousEye = currentEye;
+    atlas.anticipate(s, aspect, velocity);
     state.meeting = atlas.meeting;
     fine.update(
       s,
@@ -784,6 +862,8 @@ async function init() {
         ? Array.from(atlas.keys, (k) => atlas.live.get(k).mesh)
         : [],
       s.objectId,
+      false,
+      velocity,
     );
     if (
       atlas.missing &&
@@ -804,7 +884,12 @@ async function init() {
     else if (state.moving && !document.hidden && !panel.open && ready)
       state.flowTime = (state.flowTime + dt) % 30;
     const camera = setup(s, state);
-    draw(camera);
+    draw(
+      camera,
+      state.overview && !document.body.classList.contains("clean")
+        ? $("strip").getBoundingClientRect()
+        : null,
+    );
     frames++;
     firstDraw ??= now;
     if (!ready && frames >= 4 && (presented(s) || now - firstDraw > 4500)) {
@@ -818,6 +903,11 @@ async function init() {
     toggleProof();
     proof.span = 580;
     proof.target.x = 14244;
+    limitProof();
+  }
+  if (params.get("view") === "overview") {
+    toggleProof(true);
+    proof.target.x = Number(params.get("x")) || 5810;
     limitProof();
   }
   if (params.get("view") === "orbit") {
@@ -840,7 +930,7 @@ async function init() {
       const item = items.find((o) => o.id === itemId);
       if (item) {
         const peak = item.type === "M" && item.model;
-        const detail = item.model && "TKHBPQ".includes(item.type);
+        const detail = item.model && "TKHBPQV".includes(item.type);
         const flank = params.get("angle");
         const span = peak
           ? Math.max(peak.size[1] * 1.37, peak.size[0] * 0.86)
@@ -1041,6 +1131,7 @@ async function init() {
       context: shotNow?.context ?? (shotNow?.objectKey ? 0 : 1),
       cover: state.cover,
       flat: state.flat,
+      overview: state.overview,
       auto,
       eye: (state.flat || shotNow?.canonical ? ortho : cam).position.toArray(),
       yaw: shotNow?.yaw,
@@ -1057,6 +1148,10 @@ async function init() {
       draw: r.info.render.calls,
       visible: spark.visible,
       assets: [...atlas.keys],
+      requested: [...atlas.requested.keys()],
+      display: Array.from(spark.display.mapping, ({ node }) => node.name),
+      predicted: [...atlas.predicted.keys()],
+      prepared: atlas.prepared,
       rendered: [...atlas.live]
         .filter(([, row]) => !!row.mesh.parent)
         .map(([key]) => key),

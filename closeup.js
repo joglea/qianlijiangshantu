@@ -8,6 +8,7 @@ export class Closeup {
     this.scene = scene;
     this.cache = new Map();
     this.wanted = new Map();
+    this.ahead = new Map();
     this.failed = new Set();
     this.task = null;
     this.worker = null;
@@ -25,6 +26,7 @@ export class Closeup {
   }
   reset() {
     this.wanted.clear();
+    this.ahead.clear();
     this.task = null;
     this.worker?.terminate();
     this.worker = null;
@@ -35,8 +37,12 @@ export class Closeup {
     this.cache.clear();
     this.count = 0;
   }
-  update(s, sources, subjectId = null, solo = false) {
+  update(s, sources, subjectId = null, solo = false, velocity = null) {
     const request = new Map();
+    this.ahead.clear();
+    const upcoming = [];
+    const speed = velocity?.length() ?? 0;
+    const lead = s.flight && speed > 7;
     const flight = s.flight && !s.anchored;
     const eligible = solo || (!s.canonical && (flight || s.span < 96));
     if (eligible) {
@@ -70,6 +76,24 @@ export class Closeup {
           const nearAxis = a * ax + b * ay + c * az;
           const depth = s.radius - nearAxis;
           const radius = 0.5 * Math.hypot(w, h, d);
+          if (lead && !this.failed.has(id)) {
+            const dx = a - ax * s.radius,
+              dy = b - ay * s.radius,
+              dz = c - az * s.radius;
+            const time =
+              (dx * velocity.x + dy * velocity.y + dz * velocity.z) /
+              (speed * speed);
+            if (time > 0 && time < 0.76) {
+              const near =
+                Math.hypot(
+                  dx - time * velocity.x,
+                  dy - time * velocity.y,
+                  dz - time * velocity.z,
+                ) - radius;
+              if (near < 28)
+                upcoming.push({ entry, mesh, score: near + time * 22 });
+            }
+          }
           const height =
             solo && s.canonical
               ? s.span
@@ -89,27 +113,45 @@ export class Closeup {
           const score = chosen
             ? -1
             : miss + Math.abs(nearAxis - (flight ? s.radius * 0.58 : 0)) * 0.35;
-          options.push({ entry, mesh, score });
+          options.push({
+            entry,
+            mesh,
+            score: score - (flight && this.wanted.has(id) ? 2.2 : 0),
+          });
         }
       }
       options.sort((a, b) => a.score - b.score);
       const max = solo ? 2 : innerWidth < 700 ? 2 : 3;
       for (const item of options.slice(0, max))
         request.set(item.entry[0], item);
+      for (const item of upcoming.sort((a, b) => a.score - b.score)) {
+        const id = item.entry[0];
+        if (!request.has(id)) this.ahead.set(id, item);
+        if (this.ahead.size >= (innerWidth < 700 ? 1 : 2)) break;
+      }
     }
     this.wanted = request;
     for (const [k, m] of this.cache) {
       if (request.has(k)) {
         if (!m.parent) this.scene.add(m);
         m.userData.last = performance.now();
-      } else if (m.parent) this.scene.remove(m);
+      } else if (m.parent) {
+        // During a fast handover keep the last fine mesh for a few
+        // frames while its replacement is still being generated.
+        if (!(
+          lead &&
+          this.pending &&
+          performance.now() - m.userData.last < 175
+        ))
+          this.scene.remove(m);
+      }
     }
     this.count = 0;
     for (const [k, m] of this.cache) {
       if (m.parent) this.count += m.userData.size;
       else if (
-        this.cache.size > 5 ||
-        performance.now() - m.userData.last > 5500
+        !this.ahead.has(k) &&
+        (this.cache.size > 5 || performance.now() - m.userData.last > 5500)
       ) {
         m.dispose();
         this.cache.delete(k);
@@ -119,7 +161,7 @@ export class Closeup {
   }
   pump() {
     if (this.task) return;
-    for (const [id, obj] of this.wanted) {
+    for (const [id, obj] of [...this.wanted, ...this.ahead]) {
       if (this.cache.has(id) || this.failed.has(id)) continue;
       if (!this.worker) {
         this.worker = new Worker(
@@ -157,7 +199,7 @@ export class Closeup {
   async receive(result) {
     if (result.error) throw Error(result.error);
     const task = this.task;
-    if (this.wanted.has(result.id)) {
+    if (this.wanted.has(result.id) || this.ahead.has(result.id)) {
       const detail = new SplatMesh({
         packedSplats: new PackedSplats({
           packedArray: new Uint32Array(result.buffer),
@@ -169,7 +211,10 @@ export class Closeup {
         editable: false,
       });
       await detail.initialized;
-      if (task !== this.task || !this.wanted.has(result.id)) {
+      if (
+        task !== this.task ||
+        (!this.wanted.has(result.id) && !this.ahead.has(result.id))
+      ) {
         detail.dispose();
         if (task !== this.task) return;
       } else {
@@ -182,7 +227,7 @@ export class Closeup {
           fine: true,
         };
         this.cache.set(result.id, detail);
-        this.scene.add(detail);
+        if (this.wanted.has(result.id)) this.scene.add(detail);
       }
     }
     this.task = null;
