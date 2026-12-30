@@ -103,7 +103,28 @@ export function animate(spark, mat, clock) {
   const stamp = "if (viewCenter.z >= 0.0) {";
   if (!mat.vertexShader.includes(stamp))
     throw Error("Unexpected Spark centre projection");
+  // The first extended record already contains the entire centre.
+  // Run the existing conservative rejection there, before fetching
+  // scales, rotation and colour. Only the extended path is used here.
+  const second = "uvec4 ext2 = texelFetch(extSplats2, texCoord, 0);";
+  if (!mat.vertexShader.includes(second))
+    throw Error("Unexpected Spark extended record");
   mat.vertexShader = mat.vertexShader
+    .replace(second, `
+   {
+   vec3 rawCenter=uintBitsToFloat(ext1.xyz);
+   vec3 viewCenter=(!enableCovSplats ? quatVec(renderToViewQuat,rawCenter)
+     : renderToViewBasis*rawCenter)+renderToViewPos;
+   // Bound all centre displacements before asking the animation map for
+   // an actor. The largest spray arcs have <4.7 units of rise and <6.5
+   // of horizontal travel. Reserve extra reach for bent watercourses.
+   // Use the same centre clip as Spark, with slack on all four clip axes.
+   vec4 pre=projectionMatrix*vec4(viewCenter,1.);
+   vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
+       abs(projectionMatrix[2].xy)+vec2(clipXY);
+   if(viewCenter.z>13. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+13.*pad)))return;
+   }
+   ${second}`)
     .replace(
       "void main() {",
       "uniform highp usampler2D splitMap; uniform bool splitReady; uniform float cellGain;\n" +
@@ -117,14 +138,9 @@ export function animate(spark, mat, clock) {
     .replace(
       stamp,
       `
-   // Bound all centre displacements before asking the animation map for
-   // an actor. The largest spray arcs have <4.7 units of rise and <6.5
-   // of horizontal travel. Reserve extra reach for bent watercourses.
-   // Use the same centre clip as Spark, with slack on all four clip axes.
    vec4 pre=projectionMatrix*vec4(viewCenter,1.);
    vec2 pad=abs(projectionMatrix[0].xy)+abs(projectionMatrix[1].xy)+
        abs(projectionMatrix[2].xy)+vec2(clipXY);
-   if(viewCenter.z>13. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+13.*pad)))return;
    uint actor=motionId(splatIndex);
    bool chip=(actor&8388608u)!=0u;
    if(chip){
