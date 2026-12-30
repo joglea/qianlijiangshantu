@@ -5,7 +5,12 @@ import * as T from "three";
 // cost is reduced in occluded tails. All splats retain their opacity and
 // baked radiance. This pass does not use a previous frame.
 export function coverPass(renderer, spark, layer) {
-  const mat = spark.material;
+  // Keep the travel, overview and registered front shader identical to
+  // the single-pass shader. Share Spark's live uniform objects, including
+  // the animation and parent/child maps, between the two programs.
+  const primary = spark.material;
+  const mat = primary.clone();
+  mat.uniforms = { ...primary.uniforms };
   const atlas = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
     type: T.HalfFloatType,
@@ -64,6 +69,7 @@ export function coverPass(renderer, spark, layer) {
         return;
       }
       atlas.setSize(layer.width, layer.height);
+      spark.material = mat;
       const update = spark.autoUpdate,
         blend = mat.blending,
         src = mat.blendSrc,
@@ -81,13 +87,16 @@ export function coverPass(renderer, spark, layer) {
         mat.blendDst = dst;
         stage.value = 0;
         renderer.setRenderTarget(layer);
+        spark.material = primary;
       }
       try {
+        spark.material = mat;
         spark.autoUpdate = false;
         stage.value = 2;
         field.value = atlas.texture;
         renderer.render(scene, camera);
       } finally {
+        spark.material = primary;
         spark.autoUpdate = update;
         stage.value = 0;
         field.value = null;
