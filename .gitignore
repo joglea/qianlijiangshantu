@@ -60,6 +60,10 @@ checks/v24/*
 checks/v25/*
 !checks/v25/*.mjs
 !checks/v25/gallery.html
+!checks/v26/
+checks/v26/*
+!checks/v26/*.mjs
+!checks/v26/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

@@ -1,6 +1,59 @@
 import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
+  // Spark 2.4 allocates its order texture by capacity. Only the active
+  // prefix is consumed by an instanced draw. Preserve that capacity and
+  // the full sorted result, but avoid copying several million unused
+  // indices whenever a new mountain enters. Keep the last CPU image
+  // attached to Three, and transfer only the spare to the next sort.
+  optimizeDeps: { exclude: ["@sparkjsdev/spark"] },
+  plugins: [
+    {
+      name: "spark-active-order",
+      enforce: "pre",
+      transform(source, id) {
+        if (
+          !id
+            .replaceAll("\\", "/")
+            .endsWith("/@sparkjsdev/spark/dist/spark.module.js")
+        )
+          return;
+        const allocate = "const ordering = new Uint32Array(this.maxSplats);";
+        const upload =
+          "else uploadU32DataTextureRows(renderer, this.orderingTexture, 4096, rows, result.ordering);";
+        if (
+          source.split(allocate).length !== 2 ||
+          source.split(upload).length !== 2
+        )
+          this.error("Check the Spark 2.4 order buffer contract");
+        const code = source
+          .replace(
+            allocate,
+            `
+        const ordering = this.spareOrdering?.length === this.maxSplats
+          ? this.spareOrdering : new Uint32Array(this.maxSplats);
+        this.spareOrdering = undefined;
+      `,
+          )
+          .replace(
+            upload,
+            `
+        else {
+          const usedRows = Math.ceil(this.activeSplats / 16384);
+          if (usedRows > rows) throw Error("Spark order exceeds reserved rows");
+          if (usedRows) uploadU32DataTextureRows(renderer, this.orderingTexture, 4096, usedRows, result.ordering);
+        }
+        const oldImage = this.orderingTexture.image.data;
+        if (oldImage !== result.ordering) {
+          this.orderingTexture.image.data = result.ordering;
+          this.spareOrdering = oldImage;
+        }
+      `,
+          );
+        return { code, map: null };
+      },
+    },
+  ],
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 5000,
