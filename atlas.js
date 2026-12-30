@@ -703,7 +703,10 @@ export class Atlas {
         headroom -= delta;
         return true;
       };
-      let reserve = small ? 680000 : 1690000;
+      // Leave room for the adjacent near ridge too. A forecast made
+      // from a narrow viewport may otherwise replace the near flank with
+      // a distant but central peak until the first moving sort finishes.
+      let reserve = small ? 1030000 : 1690000;
       for (const k of this.onDeck || []) {
         if (!this.predictMoving && !this.warmNear?.has(k)) continue;
         if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;

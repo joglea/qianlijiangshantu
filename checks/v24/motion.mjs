@@ -242,7 +242,15 @@ try {
   }
   assert.deepEqual(out.errors, []);
   if (!ref && label === "after")
-    assert(out.cases.every((r) => r.full && r.ratio > 0.85));
+    assert(
+      out.cases.every(
+        (r) =>
+          r.full &&
+          r.ratio > 0.85 &&
+          Math.min(...r.local) > 0.85 &&
+          r.first.wanted.every((key) => r.first.peaks.includes(key)),
+      ),
+    );
   out.passed = true;
 } finally {
   save();
