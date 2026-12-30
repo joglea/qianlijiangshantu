@@ -6,7 +6,7 @@ uniform sampler2D paperNoise;
 uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
-flat in float farWash;
+flat in float brushDensity;
 uniform float registeredInk;
 uniform float reverseGain;
 uniform bool infer17;
@@ -202,7 +202,7 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
     float lip=fracture+.32*side+.15*tooth;
     float stepInk=smoothstep(-.23,-.07,lip)*(1.-smoothstep(-width,width,lip));
     float lift=smoothstep(-.02,.12,lip)*(1.-smoothstep(.11,.33,lip));
-    float shape=planes*(.42+.56*pale);
+    float shape=planes*(.45+.57*pale);
     float line=.142*fracture+exposure*(.087*lift-.158*stepInk);
     if(nearSlab>.001){
       vec3 chips=vec3(4.*face.x+face.y,face.y,3.*face.z)+.43*fracture;
@@ -332,9 +332,33 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
   vec3 glaze=vec3(-.011,.006,.018)*mid*grit;
   return max(vec3(0.),c+(granite+glaze)*(.46+.54*pressure)*(1.-small*.64));
 }
+// At intermediate projection scales the ledge, split and fibre are
+// resolved but the finer chips are subpixel. Keep the same world axes and
+// wash as the close brush, without evaluating the subpixel octaves.
+vec3 ridgeWash(vec3 p,vec3 c,vec4 w) {
+  vec3 r=mat3(2.,2.,-1., -2.,1.,-2., -1.,2.,2.)*p/3.;
+  vec3 s=mat3(1.,-2.,2., 2.,2.,1., -2.,1.,2.)*p/3.;
+  vec3 slope=vec3(p.x+.19*p.y,.51*p.y,p.z-.21*p.y);
+  float field=crystal(.62*r,0.);
+  float tint=crystal(.98*s+vec3(.3,-.4,.5)*field,0.);
+  float wash=crystal(vec3(.95,.62,1.24)*p+vec3(.51*field,tint,-field),0.);
+  float bend=field+.63*wash;
+  float bed=crystal(2.19*s+vec3(.71*tint,.51*bend,.47*field),0.);
+  float cut=crystal(3.83*r+vec3(.37*bed,-.4*tint,.52*bend),0.);
+  float fibre=crystal(4.86*slope+vec3(.68*bend,.55*bed,.42*tint),0.);
+  float split=crystal(9.24*slope+vec3(.52*fibre,.47*cut,.57*bend),0.);
+  float stroke=smoothstep(.17,.38,fibre+.58*split)*smoothstep(-.16,.23,bed+.65*wash);
+  vec3 dip=vec3(.81*p.x+.59*p.z-.24*p.y,p.y+.21*p.x,
+                .81*p.z-.59*p.x+.12*p.y);
+  float ledge=chisel(vec3(2.47,1.27,2.18)*dip+.23*field,cut,wash,.12);
+  float mark=.067*field+.062*tint+.071*wash+.084*bed+.092*cut+
+             .108*fibre+.086*split-.141*stroke+.88*ledge;
+  float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.41*w.y);
+  return max(vec3(0.),c+w.x*pressure*(mark+vec3(.043,.016,-.017)*wash));
+}
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   // Below a few pixels per unit only the broad wash can be resolved.
-  float rush=farWash;
+  float rush=1.-smoothstep(6.,10.,brushDensity);
   vec3 rapid=c;
   if(rush>0.){
     // Maintain a short ink stroke on distant slopes instead of fading
@@ -344,6 +368,12 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     float nick=textureLod(mineralGrain,q.zxy*.052,0.).r-.5;
     float ink=smoothstep(.14,.36,wash+.54*nick);
     rapid=max(vec3(0.),c+w.x*(.136*wash+.096*nick-.077*ink+.009));
+    if(rush>=.999)return rapid;
+  }
+  float mid=(1.-smoothstep(15.,18.,brushDensity))*smoothstep(.25,.88,w.w);
+  if(mid>.001) {
+    rapid=mix(ridgeWash(p,c,w),rapid,rush);
+    rush=mix(rush,1.,mid);
     if(rush>=.999)return rapid;
   }
   float footprint=max(length(dFdx(p)),length(dFdy(p)));

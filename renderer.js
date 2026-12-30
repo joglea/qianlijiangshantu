@@ -142,7 +142,7 @@ export function makeRenderer(canvas) {
       "void main() {",
       "uniform bool scrollBounds;\n" +
         nibGLSL +
-        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; flat out float farWash; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
+        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; flat out float brushDensity; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
@@ -369,8 +369,8 @@ export function makeRenderer(canvas) {
     brushWeights=vec4(fine,small,wet*(1.-mountainInk),mountainInk);
     // Select pigment by projected size. Speed and input device never
     // change a brush at a fixed pose. Keep small, modelled subjects intact.
-    farWash=(reverseGain>0. && !isOrthographic && !refined && (stone || actor==1u || vapor))
-      ? 1.-smoothstep(8.5,16.,density14) : 0.;
+    brushDensity=(reverseGain>0. && !isOrthographic && !refined && (stone || actor==1u || vapor))
+      ? density14 : 1.e6;
     vec3 ndcCenter = clipCenter.xyz / clipCenter.w;`,
     );
   const movement = animate(spark, mat, u.clockS);

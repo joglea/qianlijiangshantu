@@ -49,6 +49,17 @@ export class RockDetail {
       if (this.current) this.clear();
       return 0;
     }
+    const gain = state.isolated
+      ? 1 - MathUtils.smoothstep(s.span / state.fit, 0.36, 0.68)
+      : 1 -
+        MathUtils.smoothstep(s.span, s.flight ? 52 : 32, s.flight ? 88 : 49);
+    // Even an opaque parent gives a child alpha <= 0.64 * gain.
+    // If every child falls below the shader cutoff there is nothing to
+    // transfer, upload or sort. Re-evaluate this on every camera change.
+    if (gain * 0.64 < 0.002) {
+      if (this.current) this.clear();
+      return 0;
+    }
     const sources = [];
     for (const m of this.scene.children) {
       if (!m.userData.cells) continue;
@@ -80,10 +91,6 @@ export class RockDetail {
       this.clear();
       return 0;
     }
-    const gain = state.isolated
-      ? 1 - MathUtils.smoothstep(s.span / state.fit, 0.36, 0.68)
-      : 1 -
-        MathUtils.smoothstep(s.span, s.flight ? 52 : 32, s.flight ? 88 : 49);
     const e = camera.matrixWorld.elements;
     const view = {
       eye: camera.position.toArray(),
