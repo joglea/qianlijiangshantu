@@ -80,16 +80,19 @@ try {
   await p.waitForTimeout(1050);
   await p.keyboard.up("w");
   await p.keyboard.up("Shift");
-  for (let j = 0; j < 4; j++) {
-    const eye = await p.evaluate(() => window.review().eye);
-    if (eye[1] > 290) break;
+  // Measure both entry paths above the terrain. A fixed duration under
+  // load can leave one pose inside the orbit camera's safety clearance.
+  if ((await p.evaluate(() => window.review().eye[1])) < 290) {
     await p.keyboard.down("Shift");
     await p.keyboard.down("e");
-    await p.waitForTimeout(
-      Math.min(550, Math.max(100, ((324 - eye[1]) * 1000) / 370)),
-    );
-    await p.keyboard.up("e");
-    await p.keyboard.up("Shift");
+    try {
+      await p.waitForFunction(() => window.review().eye[1] >= 290, null, {
+        timeout: 12000,
+      });
+    } finally {
+      await p.keyboard.up("e");
+      await p.keyboard.up("Shift");
+    }
   }
   const eye = await p.evaluate(() => window.review().eye);
   const delta = eye.map((x, i) => x - [5800, 148, -335][i]);
