@@ -282,7 +282,13 @@ with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
         assert json.loads(dev.read('checks/'+name+'.json'))['passed']
     assert json.loads(dev.read('checks/package.json.txt'))['sha256']==digest(web)
     counts=Counter(o['type'] for o in singles.values())
-stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
+comparison = Path("千里江山图-第二十六版-离线验收.zip")
+details = read("checks/v26/report-delivery.json")
+assert details["fullAcceptance"] and details["visualImages"] == 1820
+with archive(comparison) as offline:
+    assert offline.read("checks/v26/验收报告.html") == Path("checks/v26/验收报告.html").read_bytes()
+    assert len(offline.namelist()) == details["visualImages"] + 2
+stats={f.name:dict(bytes=f.stat().st_size,sha256=digest(f)) for f in [web,models,source,comparison,Path('六类物件-近景对照.html'),Path('山林近飞-同机位对照.html'),Path('千里江山图-128处独立山峰-3DGS-PLY.zip')]}
 report={'edition18':build18,'edition17':build17,'edition16':build16,'edition15':inspection,'edition14':build14,'near':d13['summary'],'handoff':runs['summary'],'zoom':zoom,'mountains':summary,'counts':counts,'matched':len(singles),'files':stats,'passed':True}
 report['edition19']=build19
 report['edition20']=build20
@@ -291,6 +297,7 @@ report['edition22']=build22
 report['edition23']=build23
 report['edition24']=build24
 report['edition25']=build25
+assert all(stats[k] == v for k, v in details["files"].items())
 report['edition26']=build26
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)
