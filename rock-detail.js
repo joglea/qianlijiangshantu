@@ -1,6 +1,7 @@
 import { PackedSplats, SplatMesh } from "@sparkjsdev/spark";
 import { MathUtils } from "three";
 import { partition } from "./stone-cells";
+import { StoneForecast } from "./stone-forecast";
 import peaks from "./peaks.json";
 
 // One bounded patch shared by orbit, slow flight and the object cabinet.
@@ -10,6 +11,7 @@ export class RockDetail {
     this.scene = scene;
     this.spark = spark;
     this.known = new Set();
+    this.forecast = new StoneForecast();
     this.geometry = new Map();
     this.current = null;
     this.pending = false;
@@ -21,6 +23,7 @@ export class RockDetail {
       this.patch.dispose();
       this.patch = null;
     }
+    this.forecast.clear();
     this.geometry.clear();
     this.count = 0;
     this.current = null;
@@ -165,7 +168,16 @@ export class RockDetail {
         });
         this.geometry = caches;
         const result = partition(sources, job.view);
-        this.spark.orbitOrder.reused = result.reused;
+        const stats = this.spark.orbitOrder;
+        stats.reused = result.reused;
+        stats.hits = (stats.hits || 0) + result.forecast;
+        this.forecast.plan(
+          sources,
+          job.meshes,
+          job.view,
+          same ? old.view : null,
+          stats,
+        );
         this.accept(result).catch((e) => this.fail(e));
         this.spark.orbitOrder.chipMs = +(performance.now() - start).toFixed(1);
       } else this.start(this.current);

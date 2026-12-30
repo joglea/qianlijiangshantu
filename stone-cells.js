@@ -143,6 +143,7 @@ export function partition(sources, view) {
       8,
   );
   let next = 0,
+    forecast = 0,
     reused = 0;
   const groups = new Map();
   const tiers = [0, 0, 0];
@@ -185,6 +186,10 @@ export function partition(sources, view) {
           pos[t] = h(centres[3 * i] - anchor[0]);
           pos[t + 1] = h(centres[3 * i + 1] - anchor[1]);
           pos[t + 2] = h(centres[3 * i + 2] - anchor[2]);
+        }
+        if (saved.prepared) {
+          forecast += amount;
+          saved.prepared = false;
         }
         reused += amount;
         continue;
@@ -287,7 +292,7 @@ export function partition(sources, view) {
         }
       }
       if (cache) {
-        if (cache.size >= 4096) cache.delete(cache.keys().next().value);
+        if (cache.size >= 8192) cache.delete(cache.keys().next().value);
         cache.set(j, {
           tier,
           centres,
@@ -309,6 +314,7 @@ export function partition(sources, view) {
     anchor,
     spans,
     tiers,
+    forecast,
     reused,
   };
 }
