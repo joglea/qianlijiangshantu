@@ -325,7 +325,8 @@ async function init() {
         Math.max(1930, previous),
       );
       nav.span *= nav.radius / previous;
-    } else if (mode === "fly")
+    } else if (mode === "fly") {
+      nav.inspectTerrain = true;
       move(
         0,
         0,
@@ -335,6 +336,7 @@ async function init() {
             nav.objectKey ? 4 + atlas.closeTo * 0.66 : 160,
           ),
       );
+    }
   }
   function eyeAt(s) {
     const r = s.radius * Math.cos(s.tilt);
@@ -442,6 +444,7 @@ async function init() {
         1.54,
       );
       if (mode === "fly") {
+        s.inspectTerrain = true;
         delete s.axisTilt;
         s.target
           .copy(old)
@@ -822,6 +825,9 @@ async function init() {
         dy = key("e") - key("q"),
         dz = key("w") - key("s") + key("arrowup") - key("arrowdown") - joy.y;
       travelInput = !!(dx || dy || dz);
+      // Stay on the camera-local order after a drag or wheel gesture.
+      // Sustained travel returns to Spark's pipelined, full-scene order.
+      if (travelInput) nav.inspectTerrain = false;
       move(dx * speed, dy * speed, dz * speed);
     }
     drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));

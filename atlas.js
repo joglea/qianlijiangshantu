@@ -215,7 +215,8 @@ export class Atlas {
       throw Error("Incomplete height data");
   }
   plan(s, aspect, free, flat) {
-    this.indexed = free && !flat && !s.flight && !!s.mountain;
+    this.indexed =
+      free && !flat && !s.objectKey && (!s.flight || s.inspectTerrain);
     const half = Math.min(1180, s.span * aspect * 0.51),
       side = Math.abs(Math.sin(s.yaw));
     const x = s.target.x;

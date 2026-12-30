@@ -255,12 +255,13 @@ export function cabinet(canvas) {
     stop();
     const token = seq;
     base = o.model;
+    pose.mountain = base.crest ? base.key : null;
     explicitView = "TKHBPQ".includes(o.type);
     chosen = "front";
     pose.canonical = false;
     sideView = o.ref === "mill.L1";
     measure();
-    const m = await read(base.key, base.origin, base);
+    const m = await read(base.key, base.origin, base, !!base.crest);
     if (token !== seq) {
       m.dispose();
       return;

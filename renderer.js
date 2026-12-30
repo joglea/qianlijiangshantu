@@ -427,12 +427,12 @@ export function makeRenderer(canvas) {
     const fast = state.fastTravel || 0;
     const direct =
       !camera.isOrthographicCamera &&
-      !s.flight &&
+      !state.raw &&
       !s.objectKey &&
-      s.span < 340 &&
-      /^peak(0801|0803|0906)$/.test(s.mountain);
+      (!s.flight || (s.inspectTerrain && !fast)) &&
+      (state.isolated ? !!s.mountain : s.mist !== undefined && s.span < 340);
     local.enable(direct && camera);
-    coverage.setup(direct, s.radius, s.span);
+    coverage.setup(direct && !state.isolated, s.radius, s.span);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);
     sprint = fast > 0.5;
