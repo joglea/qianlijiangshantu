@@ -44,12 +44,7 @@ export class RockDetail {
         !s.canonical &&
         !s.objectId &&
         (s.span < 49 || (s.flight && s.span < 88));
-    const enabled =
-      !this.disabled &&
-      close &&
-      !state.flat &&
-      !state.raw &&
-      !(state.fastTravel > 0.01);
+    const enabled = !this.disabled && close && !state.flat && !state.raw;
     if (!enabled) {
       if (this.current) this.clear();
       return 0;
@@ -102,7 +97,15 @@ export class RockDetail {
       aspect: camera.aspect,
       budget: small ? 28672 : 65536,
     };
-    const key = meshes.map((m) => m.uuid).join() + "/" + ortho + "/" + height;
+    const key =
+      meshes
+        .map((m) => m.uuid)
+        .sort()
+        .join() +
+      "/" +
+      ortho +
+      "/" +
+      height;
     const old = this.current;
     const same = old && old.key === key;
     const unchanged =
@@ -115,7 +118,18 @@ export class RockDetail {
       view.back.every(
         (v, i) => Math.abs(v - old.view.back[i]) < 0.06 * view.tan,
       );
-    if (!same) this.clear();
+    // If the periphery changes, keep the previous 3D patch over the
+    // shared sources while the worker resolves the new footprint.
+    if (
+      !same &&
+      this.patch &&
+      !this.patch.userData.cellsOf.every(({ name }) =>
+        this.done?.meshes.some(
+          (m) => m.name === name && m.parent === this.scene,
+        ),
+      )
+    )
+      this.clear();
     if (!unchanged) this.current = { meshes, view, key };
     if (!this.job && this.done !== this.current) this.start(this.current);
     if (this.disabled) return 0;

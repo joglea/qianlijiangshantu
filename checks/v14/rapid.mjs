@@ -250,6 +250,16 @@ try {
       assert.equal(s.fastTravel, 0);
       if (s.orderStats) {
         assert(!s.orderStats.relief);
+        if (s.orderStats.width) {
+          const { width, height } = initial.orderStats;
+          assert(
+            width > 0 &&
+              height > 0 &&
+              rows.every(
+                (r) => r.order.width === width && r.order.height === height,
+              ),
+          );
+        }
         assert(
           rows.every(
             (r) =>

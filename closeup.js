@@ -136,12 +136,13 @@ export class Closeup {
         if (!m.parent) this.scene.add(m);
         m.userData.last = performance.now();
       } else if (m.parent) {
-        // During a fast handover keep the last fine mesh for a few
-        // frames while its replacement is still being generated.
+        // During zoom, orbit and translation retain the previous strokes
+        // briefly while their replacement is being generated.
         if (!(
-          lead &&
+          !solo &&
+          request.size > 0 &&
           this.pending &&
-          performance.now() - m.userData.last < 175
+          performance.now() - m.userData.last < (lead ? 300 : 450)
         ))
           this.scene.remove(m);
       }

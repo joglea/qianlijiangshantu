@@ -52,6 +52,10 @@ checks/v22/*
 checks/v23/*
 !checks/v23/*.mjs
 !checks/v23/gallery.html
+!checks/v24/
+checks/v24/*
+!checks/v24/*.mjs
+!checks/v24/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

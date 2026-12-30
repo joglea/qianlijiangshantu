@@ -35,10 +35,8 @@ export function makeRenderer(canvas) {
   const rocks = new RockDetail(scene, spark);
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const travelLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const reliefLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  let target = layer,
-    monitorFlight = false;
+  let monitorFlight = false,
+    sprint = false;
   const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
   overviewCam.aspect = 13562 / 580;
@@ -126,7 +124,7 @@ export function makeRenderer(canvas) {
     depthWash: { value: 0 },
     inspectScale: { value: 0 },
     detailPixels: { value: 0 },
-    fastTravel: { value: 0 },
+
     registeredInk: { value: 0 },
     cellGain: { value: 0 },
     scrollBounds: { value: false },
@@ -144,7 +142,7 @@ export function makeRenderer(canvas) {
       "void main() {",
       "uniform bool scrollBounds;\n" +
         nibGLSL +
-        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
+        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; flat out float farWash; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
@@ -355,7 +353,9 @@ export function makeRenderer(canvas) {
     vec3 worldShift=transpose(mat3(viewMatrix))*shift;
     brushWorld=wp+worldShift;
     // Keep the sub-millimetre derivative in a small, periodic frame.
-    rockLocal=(wp-16.*floor(cameraPosition/16.))+worldShift;
+    // Keep subpixel displacements separate from the long scroll origin.
+    rockLocal=(cameraPosition-16.*floor(cameraPosition/16.))+
+      transpose(mat3(viewMatrix))*viewCenter+worldShift;
     float fine=vapor?0.:art*(1.-smoothstep(220.,1380.,-viewCenter.z));
     fine=max(fine,art*macroInk);
     float small=1.-smoothstep(.058,.26,min(scales.x,scales.y));
@@ -367,6 +367,10 @@ export function makeRenderer(canvas) {
       mountainInk=smoothstep(12.,43.,wp.y)*max(min(1.,banks*1.36),
           .93*smoothstep(5.,23.,detailPixels/max(1.,-viewCenter.z))*(1.-outer));
     brushWeights=vec4(fine,small,wet*(1.-mountainInk),mountainInk);
+    // Select pigment by projected size. Speed and input device never
+    // change a brush at a fixed pose. Keep small, modelled subjects intact.
+    farWash=(reverseGain>0. && !isOrthographic && !refined && (stone || actor==1u || vapor))
+      ? 1.-smoothstep(8.5,16.,density14) : 0.;
     vec3 ndcCenter = clipCenter.xyz / clipCenter.w;`,
     );
   const movement = animate(spark, mat, u.clockS);
@@ -399,19 +403,9 @@ export function makeRenderer(canvas) {
     cam.aspect = ortho.aspect = w / h;
     r.setSize(W, H, false);
     layer.setSize(W, H);
-    // Preallocate travel buffers outside the flight loop. Sprinting need not supersample beyond
-    // the display's native pixel grid, even on a 1x desktop.
-    const native = Math.min(k, Math.max(devicePixelRatio, 1));
-    travelLayer.setSize(Math.round(w * native), Math.round(h * native));
-    const relief = Math.min(native * 0.8, Math.sqrt(760000 / (w * h)));
-    reliefLayer.setSize(
-      Math.max(1, Math.round(w * relief)),
-      Math.max(1, Math.round(h * relief)),
-    );
-    if (canvas.id !== "solo") {
-      r.initRenderTarget(travelLayer);
-      r.initRenderTarget(reliefLayer);
-    }
+    // Match every scene pass to the output buffer, including during sprint.
+    order.stats.width = W;
+    order.stats.height = H;
     u.pixel.value.set(1 / W, 1 / H);
     u.portrait.value = +!!(W < H);
   }
@@ -420,20 +414,10 @@ export function makeRenderer(canvas) {
     eye(camera, s);
     monitorFlight = !!s.flight && !s.objectKey;
     const fast = state.fastTravel || 0;
-    spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.19, fast);
-    spark.minAlpha = T.MathUtils.lerp(fullAlpha, 3 / 255, fast);
-    mat.uniforms.fastTravel.value = state.fastTravel || 0;
-    target =
-      s.flight && state.fastTravel > 0.5 && travelLayer.width < layer.width
-        ? travelLayer
-        : layer;
-    // Latch only for this sprint. Wheel zoom and orbit always use the full buffer.
-    order.stats.relief =
-      monitorFlight &&
-      fast > 0.95 &&
-      (order.stats.relief || order.stats.age > 62);
-    if (order.stats.relief) target = reliefLayer;
-    mat.uniforms.cellGain.value = rocks.update(s, state, camera, target.height);
+    spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
+    spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);
+    sprint = fast > 0.5;
+    mat.uniforms.cellGain.value = rocks.update(s, state, camera, layer.height);
     mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
       ? state.fit
@@ -489,7 +473,7 @@ export function makeRenderer(canvas) {
     mat.uniforms.distVeil.value = s.radius;
     mat.uniforms.detailPixels.value =
       (state.isolated || (camera === cam && s.mist !== undefined)) && !state.raw
-        ? (target.height * s.radius) / Math.max(s.span, 0.001)
+        ? (layer.height * s.radius) / Math.max(s.span, 0.001)
         : 0;
     mat.uniforms.scrollBounds.value = !state.isolated;
     // A turn reveals different surfaces. It must never cross-fade the
@@ -556,14 +540,13 @@ export function makeRenderer(canvas) {
     return camera;
   }
   function draw(camera, band = null) {
-    u.sceneInk.value = target.texture;
-    u.pixel.value.set(1 / target.width, 1 / target.height);
-    r.setRenderTarget(target);
+    u.sceneInk.value = layer.texture;
+    u.pixel.value.set(1 / layer.width, 1 / layer.height);
+    r.setRenderTarget(layer);
     // Let the in-flight sort finish before generating another multi-million
     // record buffer. Projection, motion and shading still run every frame.
     const update = spark.autoUpdate;
-    if (mat.uniforms.fastTravel.value > 0.5 && spark.sorting)
-      spark.autoUpdate = false;
+    if (sprint && spark.sorting) spark.autoUpdate = false;
     try {
       r.render(scene, camera);
     } finally {
@@ -571,7 +554,7 @@ export function makeRenderer(canvas) {
     }
     r.setRenderTarget(null);
     r.render(post, screen);
-    order.end(monitorFlight, mat.uniforms.fastTravel.value > 0.5);
+    order.end(monitorFlight, sprint);
     if (band) {
       // Parallel orthographic cameras share the depth ordering.
       const sx = layer.width / innerWidth,

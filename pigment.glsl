@@ -6,7 +6,7 @@ uniform sampler2D paperNoise;
 uniform highp sampler3D mineralGrain;
 uniform float voyage;
 uniform float detailPixels;
-uniform float fastTravel;
+flat in float farWash;
 uniform float registeredInk;
 uniform float reverseGain;
 uniform bool infer17;
@@ -185,6 +185,41 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
       if(resolve>.001)ink+=resolve*.84*chisel(4.*local+.17*chip,split,bed+cut,64.*pitch);
     }
   }
+  // Light malachite loses the distinction between a ledge and the
+  // surrounding wash sooner than azurite. Re-open the shadow side of
+  // short cuts while leaving the intervening pale deposits undisturbed.
+  float pale=smoothstep(.30,.57,c.g)*smoothstep(.018,.138,c.g-c.r)
+             *smoothstep(-.075,.036,c.g-c.b);
+  if(planes>.001){
+    // All components advance by a multiple of the 64-texel repeat
+    // across a camera-origin change. These planes run down the slope.
+    vec3 face=vec3(8.*rockLocal.x+4.*rockLocal.z-4.*rockLocal.y,
+                    4.*rockLocal.y,8.*rockLocal.z-4.*rockLocal.x);
+    float fracture=bedrock(face+.14*wash);
+    float side=crystal(face.yzx+.35*field,pitch*12.);
+    float exposure=smoothstep(-.28,.2,side+.48*bed+.23*fibre);
+    float width=.047+min(.095,2.4*pitch);
+    float lip=fracture+.32*side+.15*tooth;
+    float stepInk=smoothstep(-.23,-.07,lip)*(1.-smoothstep(-width,width,lip));
+    float lift=smoothstep(-.02,.12,lip)*(1.-smoothstep(.11,.33,lip));
+    float shape=planes*(.42+.56*pale);
+    float line=.142*fracture+exposure*(.087*lift-.158*stepInk);
+    if(nearSlab>.001){
+      vec3 chips=vec3(4.*face.x+face.y,face.y,3.*face.z)+.43*fracture;
+      float etched=chisel(chips+.21*cut,chip,side+bed,44.*pitch);
+      float tip=crystal(2.*chips+.42*etched,84.*pitch);
+      float inkLoad=smoothstep(.075,.31,tip+.55*etched+.19*tooth);
+      float dry=smoothstep(-.17,.14,fracture+.63*bed);
+      line+=nearSlab*(.84*etched+(.017-.078*inkLoad)*dry);
+      float fine=1.-smoothstep(.0016,.009,pitch);
+      if(fine>.001)line+=fine*(.96*chisel(3.*chips,tip,side+fibre,125.*pitch));
+    }
+    // Group interrupted, low-frequency cuts under the finer dabs.
+    float flank=chisel(vec3(3.7,1.24,3.1)*vec3(p.x-.32*p.y,p.y,p.z+.23*p.y)+.24*wash,
+                       .43*split,field+.36*side,4.*pitch);
+    ink+=shape*(line+.86*flank);
+    colour+=shape*line*vec3(.14,.028,-.07);
+  }
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-(.48-.32*nearSlab)*small);
   return max(vec3(0.),c+pressure*(ink+colour));
 }
@@ -298,13 +333,17 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
   return max(vec3(0.),c+(granite+glaze)*(.46+.54*pressure)*(1.-small*.64));
 }
 vec3 pigment(vec3 p,vec3 c,vec4 w){
-  // Only sustained fast translations lose the smallest brush scales.
-  // Keep the same pigment field on both sides of the speed threshold.
-  float rush=fastTravel;
+  // Below a few pixels per unit only the broad wash can be resolved.
+  float rush=farWash;
   vec3 rapid=c;
   if(rush>0.){
-    float wash=textureLod(mineralGrain,p*.055,1.).r-.5;
-    rapid=max(vec3(0.),c+(.068*w.x)*wash);
+    // Maintain a short ink stroke on distant slopes instead of fading
+    // the whole field to a uniform colour as the projected scale changes.
+    vec3 q=vec3(p.x-.27*p.y,.63*p.y,p.z+.18*p.y);
+    float wash=textureLod(mineralGrain,q*.023,0.).r-.5;
+    float nick=textureLod(mineralGrain,q.zxy*.052,0.).r-.5;
+    float ink=smoothstep(.14,.36,wash+.54*nick);
+    rapid=max(vec3(0.),c+w.x*(.136*wash+.096*nick-.077*ink+.009));
     if(rush>=.999)return rapid;
   }
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
