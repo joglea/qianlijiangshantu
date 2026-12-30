@@ -48,6 +48,10 @@ checks/v21/*
 checks/v22/*
 !checks/v22/*.mjs
 !checks/v22/gallery.html
+!checks/v23/
+checks/v23/*
+!checks/v23/*.mjs
+!checks/v23/gallery.html
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

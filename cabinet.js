@@ -221,7 +221,11 @@ export function cabinet(canvas) {
       const reverse =
         camera.getWorldDirection(direction).dot(spark.sortedDir) < 0.999;
       if (performance.now() < presetDeadline && (spark.sorting || reverse)) {
-        if (!spark.sorting) {
+        if (!spark.sorting && rocks.disabled) {
+          // Without a child mesh there is no subsequent mapping change
+          // to refresh the sort. Let Spark prime the base-only draw itself.
+          draw(camera);
+        } else if (!spark.sorting) {
           scene.updateMatrixWorld(true);
           spark.update({ scene, camera }).catch(console.error);
         }
