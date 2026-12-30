@@ -4,7 +4,8 @@ import { makeRenderer } from "./renderer";
 import { Closeup } from "./closeup";
 import { read } from "./atlas";
 export function cabinet(canvas) {
-  const { scene, spark, resize, setup, draw, rocks } = makeRenderer(canvas);
+  const { scene, spark, resize, setup, draw, rocks, pigmentReady } =
+    makeRenderer(canvas);
   const fine = new Closeup(scene);
   let mesh,
     active = false,
@@ -261,7 +262,10 @@ export function cabinet(canvas) {
     pose.canonical = false;
     sideView = o.ref === "mill.L1";
     measure();
-    const m = await read(base.key, base.origin, base, !!base.crest);
+    const [m] = await Promise.all([
+      read(base.key, base.origin, base, !!base.crest),
+      pigmentReady,
+    ]);
     if (token !== seq) {
       m.dispose();
       return;

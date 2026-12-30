@@ -2,7 +2,8 @@
 // without a blocking finish or a synchronous GPU timer read.
 export function flightOrder(gl) {
   const queue = [];
-  let sprint = false;
+  let sprint = false,
+    orbit = false;
   let cadence = 1000 / 60,
     previousTick;
   const stats = {
@@ -44,6 +45,9 @@ export function flightOrder(gl) {
       // exact interval rounds a 17 ms target up to two 60 Hz ticks.
       // Allow an early slot on a sprint, tapering to zero if the GPU
       // falls behind. Never admit a third outstanding submission.
+      // In orbit the CPU computes the next exact rank list while the GPU
+      // draws the previous one. Permit that overlap, never a third draw.
+      if (orbit && queue.length === 1) return true;
       const credit = sprint
         ? cadence * 0.8 * Math.min(1, Math.max(0, (118 - stats.age) / 54))
         : 0;
@@ -56,7 +60,8 @@ export function flightOrder(gl) {
       stats.blocked++;
       return false;
     },
-    end(enabled, fast) {
+    end(enabled, fast, local = false) {
+      orbit = local;
       sprint = fast;
       if (!enabled) return;
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

@@ -110,7 +110,9 @@ export function animate(spark, mat, clock) {
   if (!mat.vertexShader.includes(second))
     throw Error("Unexpected Spark extended record");
   mat.vertexShader = mat.vertexShader
-    .replace(second, `
+    .replace(
+      second,
+      `
    {
    vec3 rawCenter=uintBitsToFloat(ext1.xyz);
    vec3 viewCenter=(!enableCovSplats ? quatVec(renderToViewQuat,rawCenter)
@@ -124,7 +126,8 @@ export function animate(spark, mat, clock) {
        abs(projectionMatrix[2].xy)+vec2(clipXY);
    if(viewCenter.z>13. || any(greaterThan(abs(pre.xy),vec2(clipXY*pre.w)+13.*pad)))return;
    }
-   ${second}`)
+   ${second}`,
+    )
     .replace(
       "void main() {",
       "uniform highp usampler2D splitMap; uniform bool splitReady; uniform float cellGain;\n" +
@@ -289,8 +292,8 @@ export function animate(spark, mat, clock) {
       // accumulator lookup already distinguishes the shore and water.
       const slope = /^(rock|distant)\d+$/.test(key);
       const vapor = /^mist\d+$/.test(key);
-      const mountain = /^(peak|ridge|join)\d+$/.test(key);
-      const layer = /^(peak|ridge)\d+$/.test(key)
+      const mountain = /^(peak|ridge|join|arc)\d+$/.test(key);
+      const layer = /^(peak|ridge|arc)\d+$/.test(key)
         ? profileIndex.get(key.slice(-4))
         : undefined;
       const detail = node.userData.fine;

@@ -16,19 +16,21 @@ const summits = Object.values(peaks);
 const newSet = /^(budT|pen[THKBPQ])\d/;
 const detailed = new Set(villages.filter((v) => v[4]).map((v) => v[0]));
 const otherLevel = (key) =>
-  key.startsWith("shore")
-    ? "near" + key.slice(5)
-    : key.startsWith("near")
-      ? "shore" + key.slice(4)
-      : key.startsWith("draft")
-        ? key.slice(5)
-        : detailed.has(key)
-          ? "draft" + key
-          : key.startsWith("peak")
-            ? "ridge" + key.slice(4)
-            : key.startsWith("ridge")
-              ? "peak" + key.slice(5)
-              : null;
+  key.startsWith("arc")
+    ? "peak" + key.slice(3)
+    : key.startsWith("shore")
+      ? "near" + key.slice(5)
+      : key.startsWith("near")
+        ? "shore" + key.slice(4)
+        : key.startsWith("draft")
+          ? key.slice(5)
+          : detailed.has(key)
+            ? "draft" + key
+            : key.startsWith("peak")
+              ? "ridge" + key.slice(4)
+              : key.startsWith("ridge")
+                ? "peak" + key.slice(5)
+                : null;
 const pad = (i) => String(i).padStart(2, "0");
 const tiles = Array.from({ length: 36 }, (_, i) => ({ i, x: 768 + i * 384 }));
 async function decompress(key) {
@@ -107,6 +109,8 @@ export async function read(key, x, range = null, indexed = false) {
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
+  if (key.startsWith("arc"))
+    mesh.userData.frontCount = peaks[key.slice(3)].front;
   if (key.startsWith("peak"))
     mesh.userData.frontCount = Math.max(
       0,
@@ -218,10 +222,30 @@ export class Atlas {
     this.indexed =
       free && !flat && !s.objectKey && (!s.flight || s.inspectTerrain);
     const half = Math.min(1180, s.span * aspect * 0.51),
-      side = Math.abs(Math.sin(s.yaw));
+      closeOrbit =
+        free &&
+        !s.flight &&
+        !flat &&
+        !s.objectKey &&
+        s.span < 60 &&
+        !!s.mountain,
+      side = closeOrbit ? 1 : Math.abs(Math.sin(s.yaw));
     const x = s.target.x;
     const eyeX = x + Math.sin(s.yaw) * Math.cos(s.tilt) * s.radius;
-    const under = free ? eyeX : x;
+    // A wide orbit pivots on the painting. The eye may be a thousand
+    // units off to one side, well outside the visible bank.
+    const panorama =
+      free &&
+      !s.flight &&
+      !flat &&
+      !s.canonical &&
+      !s.objectKey &&
+      s.span >= 100;
+    const under = panorama
+      ? x + Math.max(-210, Math.min(210, eyeX - x))
+      : free && !closeOrbit
+        ? eyeX
+        : x;
     const focus = Math.min(under, x),
       farEnd = Math.max(under, x);
     const request = new Map();
@@ -307,7 +331,35 @@ export class Atlas {
         if (focusGap < 2) priority = -100 + focusGap;
         else if (!anchored && retained(peak.key)) priority -= 9;
       }
-      visiblePeaks.push({ peak, dist, preferred, priority });
+      let projected = false;
+      if (panorama && !preferred) {
+        const sin = Math.sin(s.yaw),
+          cos = Math.cos(s.yaw),
+          st = Math.sin(s.tilt),
+          ct = Math.cos(s.tilt);
+        const dx = px - eyeX,
+          dy = py - eyeY,
+          dz = pz - eyeZ;
+        const along = sin * dx + cos * dz;
+        const z = -ct * along - st * dy;
+        const r = 0.5 * (Math.abs(sin) * w + Math.abs(cos) * d);
+        const spread = 0.5 * (Math.abs(cos) * w + Math.abs(sin) * d);
+        const range = z + ct * r + Math.abs(st) * h * 0.5;
+        const height = (range * 0.5 * s.span) / s.radius;
+        const u = Math.abs(cos * dx - sin * dz) - spread;
+        const v =
+          Math.abs(ct * dy - st * along) - (Math.abs(st) * r + ct * h * 0.5);
+        // Conservative projected bounds include side ridges at the edge.
+        projected =
+          range > 0 && u < height * aspect * 1.1 + 18 && v < height * 1.1 + 18;
+        if (
+          !projected &&
+          dist > 156 &&
+          (range < 0 || u > height * aspect * 1.3 + 85 || v > height * 1.3 + 85)
+        )
+          continue;
+      }
+      visiblePeaks.push({ peak, dist, preferred, priority, projected });
     }
     visiblePeaks.sort(
       (a, b) =>
@@ -329,7 +381,8 @@ export class Atlas {
     // normal 133-unit gate. Admit it during the first stationary sort,
     // before any speculative distant peak, within the same model budget.
     const narrowFlight = innerWidth < 700 && s.flight && !s.objectKey;
-    for (const { peak, dist, preferred } of visiblePeaks) {
+    let middle = innerWidth < 700 ? 2180000 : 3370000;
+    for (const { peak, dist, preferred, projected } of visiblePeaks) {
       // At the exact orthographic registration angle the continuous terrain
       // already supplies the distant ink. Draw only the front ranges of
       // the closest models, never the inferred back through a crest.
@@ -342,17 +395,27 @@ export class Atlas {
       }
       const full =
         preferred ||
-        (dist <
-          (free
-            ? anchored
-              ? 156
-              : approach && (narrowFlight || retained(peak.key))
-                ? 165
-                : 133
-            : Math.min(260, half + 0.3 * s.span)) &&
+        (!(panorama && s.span >= 340) &&
+          dist <
+            (free
+              ? anchored
+                ? 156
+                : approach && (narrowFlight || retained(peak.key))
+                  ? 165
+                  : 133
+              : Math.min(260, half + 0.3 * s.span)) &&
           peak.count < room);
       if (full) room -= peak.count;
-      request.set(full ? peak.key : otherLevel(peak.key), peak.origin);
+      const arc = !full && projected && middle > 0;
+      if (arc) middle -= peak.front + 0.44 * (peak.count - peak.front);
+      request.set(
+        full
+          ? peak.key
+          : arc
+            ? "arc" + peak.key.slice(4)
+            : otherLevel(peak.key),
+        peak.origin,
+      );
     }
     this.closeTo = Infinity;
     const small = [];
@@ -447,6 +510,17 @@ export class Atlas {
       }
     }
     return request;
+  }
+  async warmCover(s, aspect) {
+    const first = this.plan(s, aspect, true, false);
+    const plan = new Map(first);
+    for (const yaw of [-0.52, 0.52]) {
+      for (const [k, x] of this.plan({ ...s, yaw }, aspect, true, false))
+        plan.set(k, x);
+    }
+    this.warm = new Set(plan.keys());
+    await this.prepare(plan);
+    return first;
   }
   async prepare(plan) {
     await Promise.all([...plan].map(([k, x]) => this.fetch(k, x)));
@@ -673,9 +747,20 @@ export class Atlas {
       this.fetch(k, x, true).catch(() => this.predicted.delete(k));
     }
   }
-  sync(plan, flying = false) {
+  sync(plan, flying = false, preview = false) {
     this.requested = plan;
     const active = new Set(plan.keys());
+    if (
+      this.warm &&
+      !preview &&
+      ![...active].some((k) => k.startsWith("face"))
+    ) {
+      for (const k of this.warm) {
+        const row = this.live.get(k);
+        if (row) row.used = performance.now() + 9000;
+      }
+      this.warm = null;
+    }
     // Prioritise heavy upgrades while the previous representation is still
     // drawn. A just-requested key is not yet an active GPU model.
     // A far tile covers the background but cannot resolve the near
@@ -693,7 +778,14 @@ export class Atlas {
     for (const [k, x] of upgrades) {
       if (!this.live.has(k)) {
         active.delete(k);
-        const alt = otherLevel(k);
+        if (/^(arc|peak|ridge)/.test(k)) {
+          const id = k.slice(-4),
+            available = ["peak", "arc", "face", "ridge"]
+              .map((p) => p + id)
+              .find((p) => this.live.has(p));
+          if (available) active.add(available);
+        }
+        const alt = /^(arc|peak|ridge)/.test(k) ? null : otherLevel(k);
         if (alt && this.live.has(alt)) active.add(alt);
         const fallback = k.startsWith("shore")
           ? "far" + k.slice(5)
@@ -708,9 +800,7 @@ export class Atlas {
                     k.slice(3)
                   : k.startsWith("face")
                     ? "peak" + k.slice(4)
-                    : k.startsWith("ridge") || k.startsWith("peak")
-                      ? "face" + k.slice(-4)
-                      : null;
+                    : null;
         if (fallback && this.live.has(fallback) && !active.has(alt))
           active.add(fallback);
         const slots = this.predicted.size ? 13 : 6;
@@ -786,6 +876,7 @@ export class Atlas {
         count += m.userData.size;
       } else {
         if (m.parent) this.scene.remove(m);
+        if (this.warm?.has(key)) continue;
         if (
           now - row.used >
             (/^(rock|peak|face|draft|bud|pen|shore)/.test(key) ? 2850 : 7800) &&

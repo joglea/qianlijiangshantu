@@ -42,6 +42,7 @@ async function init() {
     orderStats,
     frameReady,
     motionStatus,
+    pigmentReady,
     rocks,
   } = makeRenderer(canvas);
   let aspect = 1,
@@ -1197,7 +1198,30 @@ async function init() {
   }
   const s = snap(),
     plan = atlas.plan(s, aspect, !!nav, state.flat);
-  await atlas.prepare(plan);
+  const preview =
+    state.cover && !nav && !state.flat
+      ? {
+          ...s,
+          canonical: false,
+          mist: $("mist").checked,
+          radius: s.span * 2.35,
+          yaw: -0.065,
+        }
+      : null;
+  const [, , orbit] = await Promise.all([
+    pigmentReady,
+    atlas.prepare(plan),
+    preview ? atlas.warmCover(preview, aspect) : null,
+  ]);
+  if (orbit) {
+    // Reserve the extended accumulator, compile the orbit materials and
+    // upload the first set of ridges while the scroll is still covered.
+    atlas.sync(orbit, false, true);
+    scene.updateMatrixWorld(true);
+    const camera = setup(preview, state);
+    await spark.update({ scene, camera });
+    draw(camera);
+  }
   atlas.sync(plan);
   scene.updateMatrixWorld(true);
   await spark.update({ scene, camera: setup(s, state) });

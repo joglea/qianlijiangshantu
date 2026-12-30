@@ -94,7 +94,11 @@ try {
         const canvas = document.querySelector(selector),
           scene = selector === "#land",
           d = canvas.dataset;
-        const next = () => new Promise(requestAnimationFrame);
+        const next = async () => {
+          const submitted = scene ? review().frames : 0;
+          do await new Promise(requestAnimationFrame);
+          while (scene && review().frames === submitted);
+        };
         const buf = document.createElement("canvas");
         const w = (buf.width = 288),
           h = (buf.height = 180),

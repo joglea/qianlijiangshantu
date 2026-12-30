@@ -5,7 +5,7 @@ import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { flightOrder } from "./flight-order";
-import { coverPass } from "./cover-pass";
+import { stonePass } from "./cover-pass";
 import { viewOrder } from "./view-order";
 import { RockDetail } from "./rock-detail";
 import { animate } from "./motion";
@@ -37,7 +37,8 @@ export function makeRenderer(canvas) {
   const rocks = new RockDetail(scene, spark);
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  let monitorFlight = false,
+  let monitorOrbit = false,
+    monitorFlight = false,
     sprint = false;
   const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
@@ -383,7 +384,7 @@ export function makeRenderer(canvas) {
     );
   const movement = animate(spark, mat, u.clockS);
   const local = viewOrder(spark);
-  const coverage = coverPass(r, spark, layer);
+  const coverage = stonePass(r, spark, layer);
   spark.orbitOrder = local.stats;
   const order = flightOrder(r.getContext());
   const fullStdDev = spark.maxStdDev,
@@ -430,9 +431,12 @@ export function makeRenderer(canvas) {
       !state.raw &&
       !s.objectKey &&
       (!s.flight || (s.inspectTerrain && !fast)) &&
-      (state.isolated ? !!s.mountain : s.mist !== undefined && s.span < 340);
+      (state.isolated
+        ? !!s.mountain
+        : s.mist !== undefined && (!s.flight || s.span < 340));
+    monitorOrbit = direct && !state.isolated && !s.flight;
     local.enable(direct && camera);
-    coverage.setup(direct && !state.isolated, s.radius, s.span);
+    coverage.setup(direct, s.span, state.fit, s.radius);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);
     sprint = fast > 0.5;
@@ -533,7 +537,7 @@ export function makeRenderer(canvas) {
             0.86 * T.MathUtils.smoothstep(s.target.y, 20, 68),
           );
     mat.uniforms.inspectScale.value = terrain
-      ? blend * (1 - T.MathUtils.smoothstep(s.span, 350, 720))
+      ? blend * (direct ? 1 : 1 - T.MathUtils.smoothstep(s.span, 350, 720))
       : 0;
     mat.uniforms.depthWash.value =
       terrain && s.mist
@@ -582,7 +586,7 @@ export function makeRenderer(canvas) {
     // Do not composite the reversed surface while its order is still old.
     if (waitForOrder && (spark.sorting || spark.sortDirty)) return false;
     r.render(post, screen);
-    order.end(monitorFlight, sprint);
+    order.end(monitorFlight || monitorOrbit, sprint, monitorOrbit);
     if (band) {
       // Parallel orthographic cameras share the depth ordering.
       const sx = layer.width / innerWidth,
@@ -624,5 +628,6 @@ export function makeRenderer(canvas) {
     orderStats: order.stats,
     frameReady: order.ready,
     motionStatus: movement.status,
+    pigmentReady: coverage.ready,
   };
 }

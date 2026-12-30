@@ -65,6 +65,7 @@ float chisel(vec3 q, float grit, float cover, float pitch){
   float lip=smoothstep(-.21,-.05,gap)*(1.-openFace);
   return (.14*face+.062*shelf)+dry*(.112*ledge-.168*lip+.049*(openFace-.5));
 }
+#ifndef ORBIT_STONE
 vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   // Independent, orthogonal bases for the cut and the deposited pigment.
   // Only the broad wash follows gravity. The finer grains are equiaxed.
@@ -390,6 +391,7 @@ vec3 ridgeWash(vec3 p,vec3 c,vec4 w) {
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.41*w.y);
   return max(vec3(0.),c+w.x*pressure*(mark+vec3(.043,.016,-.017)*wash));
 }
+#endif
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   // Below a few pixels per unit only the broad wash can be resolved.
   float rush=1.-smoothstep(6.,10.,brushDensity);
@@ -404,6 +406,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     rapid=max(vec3(0.),c+w.x*(.136*wash+.096*nick-.077*ink+.009));
     if(rush>=.999)return rapid;
   }
+#ifndef ORBIT_STONE
   float mid=(1.-smoothstep(28.,38.,brushDensity))*smoothstep(.25,.88,w.w);
   if(mid>.001) {
     // Preserve the distant component while the middle and close
@@ -413,6 +416,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     rush+=share;
     if(rush>=.999)return rapid;
   }
+#endif
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
   if(w.w>.5 && reverseGain>.0){
     // Account for both axes. A grazing view should filter the narrow
@@ -433,6 +437,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
       c+=leafGain*w.x*(.098*leaf+.092*tip+.68*vein+.046*point)*vec3(.78,1.,.67);
     }
   }
+#ifndef ORBIT_STONE
   if(w.w>.005 && w.x>.005){
     float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
     vec3 value;
@@ -447,6 +452,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     float overlap=rush*(1.-rush)*smoothstep(14.,21.,brushDensity);
     return max(vec3(0.),c+brush*(1.+.78*overlap));
   }
+#endif
   if(w.x<.006)return c;
   float grain=0.;
   // Crossing ink contours lie in a 3D coordinate field. Neither the position
