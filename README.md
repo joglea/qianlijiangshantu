@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十七版
+# 千里江山图 · 入画　第二十八版
 
 ## 运行网页
 
@@ -11,6 +11,64 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第二十八版　首页旋转与岩面近观
+
+[打开首页](http://127.0.0.1:4188/)后横向拖动鼠标，滚轮进入近景，按 F 进入飞行。也可以直接查看 [M-0906 背坡](http://127.0.0.1:4188/?item=M-0906&angle=back) 和 [M-0801 第 13 档](http://127.0.0.1:4188/forms.html?angle=brush&step=13#M-0801)。
+
+- 首次展卷会准备相邻山脚和首页附近几个方向的中景模型，并预热 WebGL 程序。加载时长和内存开销会增加。中景保留正面高斯及山脊笔触，背坡密集区按空间合并，另带原有背坡树木。离开这片山景后，相邻山脚回到常规缓存管理。
+- 环绕观察时，CPU 按当前相机裁剪并分桶，WebGL 2 读取 Spark 世界坐标，在每组四条索引内按实际深度排序。该过程只细化相邻顺序，仍是近似的全局排序。持续飞行和正面正交展示仍使用 Spark 原有排序。当前帧会重做投影与遮挡，模型可复用。显卡最多积压两次环绕绘制，等待时不缩小画布。
+- 岩层、断口、干笔和细颗粒存为三维色场。后台线程根据上次与本次机位预测细分，只有由当前相机选中的子高斯能进入画面。正面登记内容可以逐条核对。背坡、补植和极近处皴纹均属于推演。
+
+### 构建和复验
+
+如果沿用第二十七版完整的本地素材，先安装 Python、NumPy 并执行以下生成步骤。第二十八版静态包已包含结果。静态站点更新时同步替换页面、脚本及模型文件。
+
+```powershell
+python orbit-bake.py
+python mineral-volume.py
+npm run build
+python checks/v28/validate-arcs.py
+npm run preview
+```
+
+预览服务使用 4190 端口。以下测试在另一终端顺序运行。性能测试期间关闭其他占用显卡的程序。桌面和窄屏复验均使用设备原有的画布尺寸，窄屏通过 Chromium 模拟。两组缩放画面取景不同，边缘指标无法单独判定原作还原度。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v28/'
+node checks/v28/gpu.mjs
+node checks/v27/summits.mjs
+node checks/v28/home.mjs verified
+node checks/v28/home.mjs verified 390
+$env:MOTION = '1'
+node checks/v28/home.mjs actual
+Remove-Item Env:\MOTION
+$env:TIMING = '1'
+node checks/v28/orbit.mjs verified-time 0906 0801 0803
+Remove-Item Env:\TIMING
+node checks/v28/orbit.mjs verified 0906 0801 0803
+node checks/v28/peaks.mjs
+node checks/v27/transition.mjs
+node checks/v26/turn.mjs final
+node checks/v26/motion.mjs after
+node checks/v26/cells.mjs
+node checks/v26/dolly.mjs
+node clearance11.mjs
+node checks/v20/flow.mjs
+node checks/v14/rapid.mjs final http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs falls http://127.0.0.1:4190/ --water --stress --falls
+```
+
+对照报告还会读取本地留存的第二十七版计时与逐峰数据。将上一版的 index.html、forms.html 与 assets 保存在 `checks/v28/reference/`，将 `checks/v27/full.json` 复制为 `checks/v28/before/solo.json`，保留 `checks/v27/final-time/metrics.json`。在具备上述基线的工作区执行以下命令，生成 `checks/v28/验收报告.html`。
+
+```powershell
+$env:QIANLI_REFERENCE_BUNDLE = 'checks/v28/reference'
+node checks/v28/home.mjs before
+node checks/v26/focus.mjs prev28 solo 0906 0801 0803 1207
+Remove-Item Env:\QIANLI_REFERENCE_BUNDLE
+node checks/v26/focus.mjs final28 solo 0906 0801 0803 1207
+node checks/v28/report.mjs
+```
 
 ## 第二十七版　旋转、变焦与近景岩面
 

@@ -84,7 +84,7 @@ const p = await browser.newPage({
 const ref = process.env.QIANLI_REFERENCE_BUNDLE;
 if (ref)
   await p.route(
-    /\/assets\/[\w.-]+\.(js|css)$|\/(forms\.html|\?review&item=[^/]+)$/,
+    /\/assets\/[\w.-]+\.(js|css)$|\/(forms\.html(?:\?[^/]*)?|\?review&item=[^/]+)$/,
     (r) => {
       const u = new URL(r.request().url());
       return r.fulfill({
