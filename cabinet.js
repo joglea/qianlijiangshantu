@@ -201,6 +201,11 @@ export function cabinet(canvas) {
     else reset();
   }
   new ResizeObserver(measure).observe(canvas);
+  // A preset can reverse the camera by 180 degrees in one frame. Rendering
+  // that view with the previous order shows the far slope through the front.
+  // Keep the last valid frame until Spark has sorted the new direction.
+  let presetDeadline = 0;
+  const direction = new T.Vector3();
   function paint(t) {
     if (!active) return;
     if (spin) pose.yaw += Math.min(0.08, (t - last) * 0.001) * 0.51;
@@ -211,7 +216,22 @@ export function cabinet(canvas) {
     // Use the fitted framing as the registration reference at any DPI.
     // A deliberate close zoom can then resolve the finer dry brush.
     state.fit = fit;
-    draw(setup(pose, state));
+    const camera = setup(pose, state);
+    if (presetDeadline) {
+      const reverse =
+        camera.getWorldDirection(direction).dot(spark.sortedDir) < 0.999;
+      if (performance.now() < presetDeadline && (spark.sorting || reverse)) {
+        if (!spark.sorting) {
+          scene.updateMatrixWorld(true);
+          spark.update({ scene, camera }).catch(console.error);
+        }
+        frame = requestAnimationFrame(paint);
+        return;
+      }
+      presetDeadline = 0;
+      canvas.dataset.viewPending = "0";
+    }
+    draw(camera);
     if (base?.crest) {
       canvas.dataset.rockCount = String(rocks.count);
       canvas.dataset.rockPending = rocks.pending ? "1" : "0";
@@ -224,6 +244,8 @@ export function cabinet(canvas) {
     seq++;
     cancelAnimationFrame(frame);
     active = false;
+    presetDeadline = 0;
+    delete canvas.dataset.viewPending;
     spin = false;
     if (mesh) {
       scene.remove(mesh);
@@ -276,9 +298,17 @@ export function cabinet(canvas) {
     },
     stop,
     reset,
-    setView,
+    setView(direction) {
+      setView(direction);
+      if (active && base?.crest) {
+        presetDeadline = performance.now() + 1800;
+        canvas.dataset.viewPending = "1";
+      }
+    },
     spin(v) {
       if (v) {
+        presetDeadline = 0;
+        canvas.dataset.viewPending = "0";
         pose.canonical = false;
         if (base?.crest && canvas.hasAttribute("data-uncovered")) {
           const [w, h, d] = base.size;
@@ -312,6 +342,8 @@ export function cabinet(canvas) {
       }
     },
     drag(dx, dy) {
+      presetDeadline = 0;
+      canvas.dataset.viewPending = "0";
       pose.canonical = false;
       pose.yaw -= (dx * 5.6) / canvas.clientWidth;
       pose.tilt = T.MathUtils.clamp(
