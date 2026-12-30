@@ -511,6 +511,42 @@ export class Atlas {
       };
       const steps = moving ? [0.16, 0.39, 0.68, 0.93, 1.24, 1.6, 1.94] : [0];
       this.warmNear = new Set();
+      // In a narrow viewport the eye can be several hundred units away
+      // from a ridge that still fills a third of the screen. Rank sampled
+      // surface coverage at the actual pose before predicting later poses.
+      if (small && !s.objectKey && !s.anchored) {
+        const sy = Math.sin(s.yaw),
+          cy = Math.cos(s.yaw);
+        const st = Math.sin(s.tilt),
+          ct = Math.cos(s.tilt);
+        const y = s.target.y + s.radius * st,
+          z = s.target.z + s.radius * ct * cy;
+        const tan = (0.5 * s.span) / s.radius;
+        for (const hill of summits) {
+          const k = hill.key;
+          if (!this.requested.has(otherLevel(k))) continue;
+          const points = probes[k],
+            limit = 1.9 * Math.max(...hill.size);
+          let coverage = 0;
+          for (let i = 0; i < points.length; i += 3) {
+            const dx = points[i] - eyeX,
+              dy = points[i + 1] - y,
+              dz = points[i + 2] - z;
+            const along = sy * dx + cy * dz,
+              depth = -(ct * along + st * dy);
+            const half = depth * tan;
+            if (depth <= 0 || half > limit) continue;
+            const u = Math.abs(cy * dx - sy * dz) / (half * aspect);
+            const v = Math.abs(ct * dy - st * along) / half;
+            if (u < 1.14 && v < 1.14) coverage += 1.2 - 0.4 * Math.max(u, v);
+          }
+          if (coverage < 5) continue;
+          const priority = -400 - coverage / points.length;
+          this.warmNear.add(k);
+          queueForDisplay.set(k, priority);
+          add(k, hill.origin, priority, hill.count);
+        }
+      }
       for (const t of steps) {
         const target = s.target.clone().addScaledVector(velocity, t);
         const d = Math.cos(s.tilt) * s.radius;
