@@ -199,7 +199,9 @@ async function init() {
     state.dir = 0;
     auto = false;
   }
+  let landing;
   function travel(t, dir = 0, cover = false) {
+    landing = null;
     stop();
     state.time = clamp(t, 0, 30);
     state.cover = cover;
@@ -617,6 +619,17 @@ async function init() {
       tilt: tilt * rad,
       radius: range * span,
     });
+    // A chapter jump can leave Spark displaying the previous valley.
+    // Prepare the new ground together instead of sorting every partial
+    // arrival. User input always takes priority over this brief handoff.
+    if (ready)
+      landing = {
+        target: nav.target.clone(),
+        span,
+        yaw: nav.yaw,
+        tilt: nav.tilt,
+        deadline: performance.now() + 1200,
+      };
   }
   $("nearby").onclick = () => {
     modal(false);
@@ -816,6 +829,7 @@ async function init() {
   // Downloaded buffers can still be one sort behind what Spark is
   // drawing. Check the active accumulator, not the scene graph alone.
   function presented(s) {
+    if (landing && !s?.objectId && !state.flat) return false;
     if (!s?.objectId || state.flat) return true;
     if (fine.pending) return false;
     const display = spark.display?.mapping;
@@ -907,6 +921,35 @@ async function init() {
       false,
       velocity,
     );
+    if (landing) {
+      const waiting =
+        nav &&
+        !s.objectId &&
+        !state.flat &&
+        !travelInput &&
+        now < landing.deadline &&
+        nav.target.equals(landing.target) &&
+        nav.span === landing.span &&
+        nav.yaw === landing.yaw &&
+        nav.tilt === landing.tilt;
+      if (waiting) {
+        const required = [...plan.keys()].filter((k) =>
+          /^(near|shore|rock|peak)/.test(k),
+        );
+        const sorted = new Set(
+          spark.display.mapping.map(({ node }) => node.name),
+        );
+        if (required.some((k) => !sorted.has(k))) {
+          if (!spark.sorting && required.every((k) => atlas.live.has(k))) {
+            scene.updateMatrixWorld(true);
+            spark.update({ scene, camera: setup(s, state) }).catch(fail);
+          }
+          requestAnimationFrame(tick);
+          return;
+        }
+      }
+      landing = null;
+    }
     if (
       atlas.missing &&
       [...plan.keys()].some(

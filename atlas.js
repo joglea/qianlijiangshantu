@@ -322,6 +322,10 @@ export class Atlas {
         : approach
           ? 1760000
           : 1280000;
+    // On a phone the wider field can put a near flank just past the
+    // normal 133-unit gate. Admit it during the first stationary sort,
+    // before any speculative distant peak, within the same model budget.
+    const narrowFlight = innerWidth < 700 && s.flight && !s.objectKey;
     for (const { peak, dist, preferred } of visiblePeaks) {
       // At the exact orthographic registration angle the continuous terrain
       // already supplies the distant ink. Draw only the front ranges of
@@ -339,7 +343,7 @@ export class Atlas {
           (free
             ? anchored
               ? 156
-              : approach && retained(peak.key)
+              : approach && (narrowFlight || retained(peak.key))
                 ? 165
                 : 133
             : Math.min(260, half + 0.3 * s.span)) &&
@@ -653,9 +657,18 @@ export class Atlas {
     const active = new Set(plan.keys());
     // Prioritise heavy upgrades while the previous representation is still
     // drawn. A just-requested key is not yet an active GPU model.
-    const upgrades = Array.from(plan).sort(
-      ([a], [b]) => Number(b.startsWith("peak")) - Number(a.startsWith("peak")),
-    );
+    // A far tile covers the background but cannot resolve the near
+    // bank. Submit the bank and its rock bed together with the summits,
+    // ahead of lateral ridges and speculative work during a handoff.
+    const rank = (key) =>
+      key.startsWith("peak")
+        ? 3
+        : /^(near|shore)/.test(key)
+          ? 2
+          : key.startsWith("rock")
+            ? 1
+            : 0;
+    const upgrades = Array.from(plan).sort(([a], [b]) => rank(b) - rank(a));
     for (const [k, x] of upgrades) {
       if (!this.live.has(k)) {
         active.delete(k);
@@ -679,8 +692,9 @@ export class Atlas {
                       : null;
         if (fallback && this.live.has(fallback) && !active.has(alt))
           active.add(fallback);
-        if (this.queue.size < (this.predicted.size ? 13 : 6))
-          this.fetch(k, x).catch(() => {});
+        const slots = this.predicted.size ? 13 : 6;
+        const reserve = flying && rank(k) ? 3 : 0;
+        if (this.queue.size < slots + reserve) this.fetch(k, x).catch(() => {});
       }
     }
     // Move the nearest predicted full surfaces through Spark's sort before
