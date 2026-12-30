@@ -46,6 +46,85 @@ try {
         : { width: 800, height: 520 },
       reducedMotion: "reduce",
     });
+    const profile = process.argv.includes("--profile");
+    if (profile)
+      await p.addInitScript(() => {
+        const t = WebGL2RenderingContext.prototype,
+          pending = [];
+        let phase = {};
+        const stats = (window.flightStats = { gpu: [], frames: [], long: [] });
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries())
+            stats.long.push([e.startTime, e.duration]);
+        }).observe({ type: "longtask" });
+        const raf = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (cb) =>
+          raf((t) => {
+            const start = performance.now();
+            const result = cb(t);
+            if (phase.instances) {
+              stats.frames.push({
+                ...phase,
+                t: start,
+                js: performance.now() - start,
+              });
+              phase = {};
+            }
+            return result;
+          });
+        let timer;
+        for (const k of [
+          "drawElementsInstanced",
+          "drawArraysInstanced",
+          "readPixels",
+          "getBufferSubData",
+          "texSubImage2D",
+          "texSubImage3D",
+          "texStorage3D",
+          "drawArrays",
+          "drawElements",
+        ]) {
+          const orig = t[k];
+          t[k] = function (...args) {
+            const major = k.endsWith("Instanced") && args.at(-1) > 10000;
+            let q;
+            if (major) {
+              phase.instances = args.at(-1);
+              if (timer === undefined)
+                timer = this.getExtension("EXT_disjoint_timer_query_webgl2");
+              if (timer) {
+                while (
+                  pending.length &&
+                  this.getQueryParameter(
+                    pending[0][0],
+                    this.QUERY_RESULT_AVAILABLE,
+                  )
+                ) {
+                  let [x, a] = pending.shift();
+                  if (!this.getParameter(timer.GPU_DISJOINT_EXT))
+                    stats.gpu.push([
+                      a,
+                      this.getQueryParameter(x, this.QUERY_RESULT) / 1e6,
+                    ]);
+                  this.deleteQuery(x);
+                }
+                if (pending.length < 20) {
+                  q = this.createQuery();
+                  this.beginQuery(timer.TIME_ELAPSED_EXT, q);
+                }
+              }
+            }
+            const a = performance.now(),
+              result = orig.apply(this, args);
+            phase[k] = (phase[k] || 0) + performance.now() - a;
+            if (q) {
+              this.endQuery(timer.TIME_ELAPSED_EXT);
+              pending.push([q, a]);
+            }
+            return result;
+          };
+        }
+      });
     let lag = false;
     // Replay an archived entry and its Vite modules against the same
     // unchanged, locally hosted atlas and relief files as the live build.
@@ -113,6 +192,7 @@ try {
           window.dispatchEvent(
             new KeyboardEvent(type, { key, bubbles: true, shiftKey: true }),
           );
+        if (window.flightStats) window.flightStats.start = start;
         send("keydown", "Shift");
         send("keydown", key);
         while (performance.now() - start < 25000) {
@@ -124,6 +204,7 @@ try {
             splats: s.count,
             sortCapacity: s.sortCapacity,
             sortRecords: s.sortRecords,
+            order: s.orderStats,
             fastTravel: s.fastTravel,
             queue: s.queued,
             target: s.target,
@@ -140,6 +221,7 @@ try {
           });
           if (sign * (s.eye[0] - x0) > 1120) break;
         }
+        if (window.flightStats) window.flightStats.end = performance.now();
         send("keyup", key);
         send("keyup", "Shift");
         return rows;
@@ -166,6 +248,15 @@ try {
       assert.equal(initial.fastTravel, 0);
       assert(rows.some((r) => r.fastTravel === 1));
       assert.equal(s.fastTravel, 0);
+      if (s.orderStats) {
+        assert(!s.orderStats.relief);
+        assert(
+          rows.every(
+            (r) =>
+              r.order.depth <= 2 && (!r.order.relief || r.fastTravel > 0.95),
+          ),
+        );
+      }
     }
     const atlas = new Atlas();
     globalThis.innerWidth = 800;
@@ -216,6 +307,7 @@ try {
           (k) => k === (target[0] < 7000 ? "detail13" : "detail24"),
         ),
       ).length,
+      reliefFrames: drawn.filter((r) => r.order?.relief).length,
       draws: drawn.length,
       drawP95: Math.round(drawTimes[Math.floor(drawTimes.length * 0.95)]),
       drawWorst: Math.round(drawTimes.at(-1)),
@@ -238,7 +330,10 @@ try {
     };
     if (cascades) assert(stats.waterfallFrames > 0);
     console.log({ ...stats, wanted: stats.wanted.length });
-    out.tests.push({ stats, rows, drawTimes });
+    const trace = profile
+      ? await p.evaluate(() => window.flightStats)
+      : undefined;
+    out.tests.push({ stats, rows, drawTimes, trace });
     await p.close();
   }
   assert(!out.errors.length);

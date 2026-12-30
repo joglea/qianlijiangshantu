@@ -4,6 +4,7 @@ import silk from "./silk.glsl?raw";
 import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
+import { flightOrder } from "./flight-order";
 import { RockDetail } from "./rock-detail";
 import { animate } from "./motion";
 import { nibGLSL } from "./rock-grain";
@@ -35,7 +36,9 @@ export function makeRenderer(canvas) {
   r.setClearColor(0, 0);
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const travelLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  let target = layer;
+  const reliefLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  let target = layer,
+    monitorFlight = false;
   const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
   overviewCam.aspect = 13562 / 580;
@@ -367,6 +370,9 @@ export function makeRenderer(canvas) {
     vec3 ndcCenter = clipCenter.xyz / clipCenter.w;`,
     );
   const movement = animate(spark, mat, u.clockS);
+  const order = flightOrder(r.getContext());
+  const fullStdDev = spark.maxStdDev,
+    fullAlpha = spark.minAlpha;
   const post = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
@@ -393,21 +399,40 @@ export function makeRenderer(canvas) {
     cam.aspect = ortho.aspect = w / h;
     r.setSize(W, H, false);
     layer.setSize(W, H);
-    // Keep both buffers resident. Sprinting need not supersample beyond
+    // Preallocate travel buffers outside the flight loop. Sprinting need not supersample beyond
     // the display's native pixel grid, even on a 1x desktop.
     const native = Math.min(k, Math.max(devicePixelRatio, 1));
     travelLayer.setSize(Math.round(w * native), Math.round(h * native));
+    const relief = Math.min(native * 0.8, Math.sqrt(760000 / (w * h)));
+    reliefLayer.setSize(
+      Math.max(1, Math.round(w * relief)),
+      Math.max(1, Math.round(h * relief)),
+    );
+    if (canvas.id !== "solo") {
+      r.initRenderTarget(travelLayer);
+      r.initRenderTarget(reliefLayer);
+    }
     u.pixel.value.set(1 / W, 1 / H);
     u.portrait.value = +!!(W < H);
   }
   function setup(s, state) {
     const camera = state.flat || s.canonical ? ortho : cam;
     eye(camera, s);
+    monitorFlight = !!s.flight && !s.objectKey;
+    const fast = state.fastTravel || 0;
+    spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.19, fast);
+    spark.minAlpha = T.MathUtils.lerp(fullAlpha, 3 / 255, fast);
     mat.uniforms.fastTravel.value = state.fastTravel || 0;
     target =
       s.flight && state.fastTravel > 0.5 && travelLayer.width < layer.width
         ? travelLayer
         : layer;
+    // Latch only for this sprint. Wheel zoom and orbit always use the full buffer.
+    order.stats.relief =
+      monitorFlight &&
+      fast > 0.95 &&
+      (order.stats.relief || order.stats.age > 62);
+    if (order.stats.relief) target = reliefLayer;
     mat.uniforms.cellGain.value = rocks.update(s, state, camera, target.height);
     mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
@@ -546,6 +571,7 @@ export function makeRenderer(canvas) {
     }
     r.setRenderTarget(null);
     r.render(post, screen);
+    order.end(monitorFlight, mat.uniforms.fastTravel.value > 0.5);
     if (band) {
       // Parallel orthographic cameras share the depth ordering.
       const sx = layer.width / innerWidth,
@@ -583,6 +609,8 @@ export function makeRenderer(canvas) {
     setup,
     draw,
     rocks,
+    orderStats: order.stats,
+    frameReady: order.ready,
     motionStatus: movement.status,
   };
 }

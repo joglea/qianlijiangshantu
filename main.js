@@ -39,6 +39,8 @@ async function init() {
     resize,
     setup,
     draw,
+    orderStats,
+    frameReady,
     motionStatus,
     rocks,
   } = makeRenderer(canvas);
@@ -829,6 +831,10 @@ async function init() {
   const velocity = new T.Vector3();
   function tick(now) {
     if (broken) return;
+    if (!frameReady()) {
+      requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - last) * 0.001));
     last = now;
     tickNav(dt);
@@ -1197,6 +1203,7 @@ async function init() {
         g.hi - g.lo,
       ]),
       sortCapacity: spark.current.maxSplats,
+      orderStats: { ...orderStats },
       sortRecords: spark.current.numSplats,
       queued: atlas.queue.size,
       draw: r.info.render.calls,

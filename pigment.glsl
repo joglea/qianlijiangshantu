@@ -250,21 +250,18 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
   return max(vec3(0.),c+(granite+glaze)*(.46+.54*pressure)*(1.-small*.64));
 }
 vec3 pigment(vec3 p,vec3 c,vec4 w){
+  // Only sustained fast translations lose the smallest brush scales.
+  // Keep the same pigment field on both sides of the speed threshold.
+  float rush=fastTravel;
+  vec3 rapid=c;
+  if(rush>0.){
+    float wash=textureLod(mineralGrain,p*.055,1.).r-.5;
+    rapid=max(vec3(0.),c+(.068*w.x)*wash);
+    if(rush>=.999)return rapid;
+  }
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
   if(w.w>.5 && reverseGain>.0)
     footprint=max(length(dFdx(rockLocal)),length(dFdy(rockLocal)));
-  // Long translations sweep the finest bristles across many pixels in
-  // one frame. Retain object-space pigment at three coarser scales.
-  float rush=w.z<.001?fastTravel:0.;
-  vec3 rapid=c;
-  if(rush>0.){
-    float wash=crystal(vec3(1.71,.94,1.85)*p,2.*footprint);
-    float ink=crystal(vec3(5.8,3.1,6.4)*p,6.5*footprint);
-    float grit=crystal(13.13*p,14.*footprint);
-    float weight=(.48+.52*smoothstep(.05,.29,c.g))*(1.-.5*w.y);
-    rapid=max(vec3(0.),c+weight*w.x*(.122*wash+.117*ink+.116*grit));
-    if(rush>=1.)return rapid;
-  }
   if(w.w>.005 && w.x>.005){
     float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
     vec3 value;
