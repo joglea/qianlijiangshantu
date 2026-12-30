@@ -39,6 +39,10 @@ try {
         [[5150, 157, -202, 87, 0, 17], 0, "d", 1],
         [[10150, 126, 184, 64, 180, 19], 180, "d", -1],
       ];
+  if (process.argv.includes("--reverse-only")) {
+    assert(!cascades);
+    routes.splice(0,1);
+  }
   for (const [target, yaw, key, sign] of routes) {
     const p = await browser.newPage({
       viewport: stress
