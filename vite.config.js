@@ -26,7 +26,35 @@ export default defineConfig({
           source.split(upload).length !== 2
         )
           this.error("Check the Spark 2.4 order buffer contract");
+        // With local ordering there is no readback of Spark's view-dependent
+        // distances. Ext splat data for static world-space nodes survives
+        // camera changes. Cache per accumulator, not per scene or view.
+        const block = "this.ensureGenerate({ maxSplats });";
+        if (source.split(block).length !== 2)
+          this.error("Check the Spark 2.4 generator contract");
         const code = source
+          .replace(
+            block,
+            `
+          const reset=this.ensureGenerate({maxSplats});
+          const local=renderer.staticOrder && this.extSplats && !this.covSplats;
+          const previous=local && !reset ? this.staticRanges : null;
+          this.staticRanges=null;
+          if(local){
+            const spans=new Map();
+            for(const row of this.mapping){
+              const old=previous?.get(row.base);
+              if(!old || row.node!==old.node || row.version!==old.version ||
+                 row.count!==old.count || row.generator!==old.generator ||
+                 row.mappingVersion!==old.mappingVersion || row.covGenerator!==old.covGenerator){
+                this.generate({generator:row.generator,covGenerator:row.covGenerator,base:row.base,count:row.count,renderer});
+              }
+              spans.set(row.base,row);
+            }
+            this.staticRanges=spans;
+            return;
+          }`,
+          )
           .replace(
             allocate,
             `

@@ -1,3 +1,4 @@
+import { gpuRanks } from "./gpu-ranks.js";
 import * as T from "three";
 // The accumulator uses world-space centres. All survey nodes are translated,
 // unscaled PackedSplats. Read the original half floats once per visible centre,
@@ -64,7 +65,8 @@ export function viewOrder(spark) {
       const bound = node.userData.cascades ? 23 : 2;
       const grid = node.userData.buckets;
       if (grid) {
-        const addresses = grid.ids;
+        const addresses = grid.ids,
+          xyz = grid.xyz;
         const z0 = -ox * e[8] - oy * e[9] - oz * e[10],
           a = -e[8],
           b = -e[9],
@@ -73,9 +75,8 @@ export function viewOrder(spark) {
         const append = (start, end) => {
           for (let i = start; i < end; i++) {
             const id = addresses[i],
-              j = id * 8 + 2;
-            const depth =
-              z0 + a * half[h[j]] + b * half[h[j + 1]] + c * half[h[j + 2]];
+              j = i * 3;
+            const depth = z0 + a * xyz[j] + b * xyz[j + 1] + c * xyz[j + 2];
             const k = depth > 0 ? ((levels * depth) / (depth + 110)) | 0 : 0;
             keys[next] = k;
             ids[next++] = base + id;
@@ -150,6 +151,22 @@ export function viewOrder(spark) {
   // Spark 2.4 calls driveSort from updateInternal, before binding the
   // display's textures. Commit addresses and accumulator in one operation,
   // exactly like the worker completion, without reading GPU depth back.
+  if (spark.renderer) {
+    const refine = gpuRanks(spark.renderer),
+      before = spark.onBeforeRender;
+    spark.onBeforeRender = function (...args) {
+      before.apply(this, args);
+      if (
+        enabled &&
+        args[2] === enabled &&
+        stats.active &&
+        stats.count &&
+        this.orderingTexture === tex
+      ) {
+        this.uniforms.ordering.value = refine(enabled, this, stats);
+      }
+    };
+  }
   const drive = spark.driveSort;
   spark.driveSort = function () {
     const compatible =
@@ -189,6 +206,8 @@ export function viewOrder(spark) {
         tex = null;
       }
       enabled = camera;
+      if (spark.renderer)
+        spark.renderer.staticOrder = !!camera && !spark.sorting;
     },
   };
 }

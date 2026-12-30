@@ -29,6 +29,9 @@ export function indexCentres(bytes, count) {
     total += m;
   }
   for (let i = 0; i < count; i++) ids[offsets[bin[i]]++] = i;
+  // Sequential splat coordinates for the hot projection loop, decoded
+  // once by the pack worker in spatial order. Keep source ids unchanged.
+  const xyz = new Float32Array(count * 3);
   const bounds = new Float32Array(n * 5);
   let start = 0,
     ptr = 0;
@@ -45,6 +48,9 @@ export function indexCentres(bytes, count) {
         x = half[h[j]],
         y = half[h[j + 1]],
         z = half[h[j + 2]];
+      xyz[i * 3] = x;
+      xyz[i * 3 + 1] = y;
+      xyz[i * 3 + 2] = z;
       l = Math.min(l, x);
       b = Math.min(b, y);
       f = Math.min(f, z);
@@ -59,7 +65,7 @@ export function indexCentres(bytes, count) {
     bounds[ptr++] = end;
     start = end;
   }
-  return { ids, bounds };
+  return { ids, bounds, xyz };
 }
 
 // The actual vertex shader clips centres. Expand by the maximum possible

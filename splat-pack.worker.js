@@ -5,7 +5,11 @@ self.onmessage = ({ data: { id, records } }) => {
     const packed = packSplats(records);
     const transfer = [packed.bytes.buffer];
     if (packed.buckets)
-      transfer.push(packed.buckets.ids.buffer, packed.buckets.bounds.buffer);
+      transfer.push(
+        packed.buckets.ids.buffer,
+        packed.buckets.bounds.buffer,
+        packed.buckets.xyz.buffer,
+      );
     self.postMessage({ id, packed }, transfer);
   } catch (error) {
     self.postMessage({ id, error: error.message });

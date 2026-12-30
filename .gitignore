@@ -68,6 +68,9 @@ checks/v26/*
 !checks/v27/
 checks/v27/*
 !checks/v27/*.mjs
+!checks/v28/
+checks/v28/*
+!checks/v28/*.mjs
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs
