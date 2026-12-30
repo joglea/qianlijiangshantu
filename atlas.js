@@ -536,7 +536,9 @@ export class Atlas {
           );
           // Let the nearest ridges finish their first sort before takeoff.
           // The memory and visible-splat budgets below still apply.
-          const warmRadius = small ? 247 : 450;
+          // Include a further quarter second of desktop travel so a sorted
+          // ridge can be presented as the viewer reaches the falls.
+          const warmRadius = small ? 247 : 545;
           if (!s.objectKey && !moving && dist < warmRadius)
             this.warmNear.add(hill.key);
           if (!s.objectKey && dist < (moving ? 190 : warmRadius)) {
@@ -585,7 +587,7 @@ export class Atlas {
       )) {
         if (
           count + row.count > budget ||
-          this.predicted.size >= (small ? 6 : 13)
+          this.predicted.size >= (small ? 6 : moving ? 13 : 16)
         )
           continue;
         count += row.count;
