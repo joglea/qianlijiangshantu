@@ -14,7 +14,7 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第二十二版-静态网页.zip')
+web=Path('千里江山图-第二十三版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
 source=increment if '--incremental' in sys.argv else full
 with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
@@ -55,6 +55,15 @@ with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
     assert build19['passed'] and build19['texture']['same']==128
     assert build19['texture']['images']==582 and build19['records']==656
     assert json.loads(dev.read('checks/v19/offline.json'))['decoded']==1934
+    build23=json.loads(dev.read('checks/v23/inspection.json'))
+    assert build23['passed'] and build23['texture']['same']==128 and build23['texture']['images']==582
+    assert build23['cells']['active']==128 and build23['dolly']['samples']==39936 and build23['falls']==11
+    assert json.loads(dev.read('checks/v23/offline.json'))['views']==1636
+    for path in ['cabinet.js','flight-order.js','atlas.js','main.js','renderer.js','pigment.glsl','stone-cells.js','checks/v23/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes(),path
+    for mode,n in [('solo',640),('orbit',15)]:
+        captures=[name for name in dev.namelist() if name.startswith(f'checks/v23/after-{mode}/') and name.endswith('.jpg')]
+        assert len(captures)==n,(mode,len(captures))
     build22=json.loads(dev.read('checks/v22/inspection.json'))
     assert build22['passed'] and build22['texture']['same']==128 and build22['texture']['images']==582
     assert build22['cells']['active']==128 and build22['dolly']['samples']==39936
@@ -227,5 +236,6 @@ report['edition19']=build19
 report['edition20']=build20
 report['edition21']=build21
 report['edition22']=build22
+report['edition23']=build23
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)
