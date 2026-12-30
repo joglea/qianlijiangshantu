@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 import zipfile, hashlib, tempfile, subprocess, json, http.server, threading, functools
 base=Path(__file__).resolve().parent
-archive=base/'千里江山图-第二十四版-静态网页.zip'
+archive=base/'千里江山图-第二十五版-静态网页.zip'
 # Keep the preview available during inspection. Build a clean asset set
 # separately so intermediate Vite bundles never enter a release archive.
 with tempfile.TemporaryDirectory(dir=base/'checks') as tmp:

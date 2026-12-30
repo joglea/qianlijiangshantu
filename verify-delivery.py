@@ -14,7 +14,7 @@ def digest(path):
     return h.hexdigest()
 def archive(path):
     return zipfile.ZipFile(path,'r')
-web=Path('千里江山图-第二十四版-静态网页.zip')
+web=Path('千里江山图-第二十五版-静态网页.zip')
 models=Path('千里江山图-六类独立物件-3DGS-PLY.zip')
 source=increment if '--incremental' in sys.argv else full
 with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
@@ -55,6 +55,23 @@ with archive(web) as site,archive(models) as ply,project_reader(source) as dev:
     assert build19['passed'] and build19['texture']['same']==128
     assert build19['texture']['images']==582 and build19['records']==656
     assert json.loads(dev.read('checks/v19/offline.json'))['decoded']==1934
+    build25=json.loads(dev.read('checks/v25/inspection.json'))
+    assert build25['passed'] and build25['texture']['same']==128 and build25['texture']['images']==582
+    assert build25['cells']['active']==128 and build25['dolly']['samples']==39936 and build25['falls']==11
+    assert json.loads(dev.read('checks/v25/offline.json'))['views']==1668
+    for path in ['forms.js','motion.js','rock-detail.js','closeup.js','cabinet.js','flight-order.js','atlas.js','main.js','renderer.js','pigment.glsl','stone-cells.js','checks/v25/验收报告.html']:
+        assert dev.read(path)==Path(path).read_bytes(),path
+    for mode,n in [('solo',640),('orbit',15)]:
+        captures=[name for name in dev.namelist() if name.startswith(f'checks/v25/after-{mode}/') and name.endswith('.jpg')]
+        assert len(captures)==n,(mode,len(captures))
+    assert build25['greens']['after']>build25['greens']['before']
+    for version in ('before','after'):
+        assert len([k for k in dev.namelist() if k.startswith(f'checks/v25/{version}-motion/') and k.endswith('.jpg')])==16
+    assert all(v['full'] for v in build25['motion'][1])
+    assert build25['ridge']['after']>max(build25['ridge']['reference'],build25['ridge']['before'])
+    assert len(build25['burst'])==3
+    assert all(r['resolution']==[1560,1014] for r in build25['flights'][1]['routes'])
+    assert all(r['relief']==0 for r in build25['flights'][1]['routes'])
     build24=json.loads(dev.read('checks/v24/inspection.json'))
     assert build24['passed'] and build24['texture']['same']==128 and build24['texture']['images']==582
     assert build24['cells']['active']==128 and build24['dolly']['samples']==39936 and build24['falls']==11
@@ -251,5 +268,6 @@ report['edition21']=build21
 report['edition22']=build22
 report['edition23']=build23
 report['edition24']=build24
+report['edition25']=build25
 Path('checks/delivery.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print(report)
