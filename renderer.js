@@ -539,7 +539,7 @@ export function makeRenderer(canvas) {
       state.flat || s.canonical || state.isolated ? 0 : state.moving ? 1 : 0;
     return camera;
   }
-  function draw(camera, band = null) {
+  function draw(camera, band = null, waitForOrder = false) {
     u.sceneInk.value = layer.texture;
     u.pixel.value.set(1 / layer.width, 1 / layer.height);
     r.setRenderTarget(layer);
@@ -553,6 +553,9 @@ export function makeRenderer(canvas) {
       spark.autoUpdate = update;
     }
     r.setRenderTarget(null);
+    // A preset change can trigger an asynchronous sort during r.render.
+    // Do not composite the reversed surface while its order is still old.
+    if (waitForOrder && (spark.sorting || spark.sortDirty)) return false;
     r.render(post, screen);
     order.end(monitorFlight, sprint);
     if (band) {
@@ -581,6 +584,7 @@ export function makeRenderer(canvas) {
       u.sceneInk.value = layer.texture;
       u.pixel.value.set(1 / layer.width, 1 / layer.height);
     }
+    return true;
   }
   return {
     r,

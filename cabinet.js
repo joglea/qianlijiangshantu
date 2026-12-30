@@ -205,7 +205,6 @@ export function cabinet(canvas) {
   // that view with the previous order shows the far slope through the front.
   // Keep the last valid frame until Spark has sorted the new direction.
   let presetDeadline = 0;
-  const direction = new T.Vector3();
   function paint(t) {
     if (!active) return;
     if (spin) pose.yaw += Math.min(0.08, (t - last) * 0.001) * 0.51;
@@ -217,25 +216,20 @@ export function cabinet(canvas) {
     // A deliberate close zoom can then resolve the finer dry brush.
     state.fit = fit;
     const camera = setup(pose, state);
+    const transitioning = performance.now() < presetDeadline;
+    // Rendering itself can invalidate the order when the set of child
+    // splats changes. Keep the old presentation until this draw is ready.
+    if (
+      (transitioning && spark.sorting) ||
+      !draw(camera, null, transitioning)
+    ) {
+      frame = requestAnimationFrame(paint);
+      return;
+    }
     if (presetDeadline) {
-      const reverse =
-        camera.getWorldDirection(direction).dot(spark.sortedDir) < 0.999;
-      if (performance.now() < presetDeadline && (spark.sorting || reverse)) {
-        if (!spark.sorting && rocks.disabled) {
-          // Without a child mesh there is no subsequent mapping change
-          // to refresh the sort. Let Spark prime the base-only draw itself.
-          draw(camera);
-        } else if (!spark.sorting) {
-          scene.updateMatrixWorld(true);
-          spark.update({ scene, camera }).catch(console.error);
-        }
-        frame = requestAnimationFrame(paint);
-        return;
-      }
       presetDeadline = 0;
       canvas.dataset.viewPending = "0";
     }
-    draw(camera);
     if (base?.crest) {
       canvas.dataset.rockCount = String(rocks.count);
       canvas.dataset.rockPending = rocks.pending ? "1" : "0";
@@ -305,7 +299,7 @@ export function cabinet(canvas) {
     setView(direction) {
       setView(direction);
       if (active && base?.crest) {
-        presetDeadline = performance.now() + 1800;
+        presetDeadline = performance.now() + 6000;
         canvas.dataset.viewPending = "1";
       }
     },
