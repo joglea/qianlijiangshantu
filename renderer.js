@@ -332,6 +332,12 @@ export function makeRenderer(canvas) {
       scales*=size;
       rgba.a=min(1.,rgba.a/(size*size));
    }
+   if(actor==65532u && !isOrthographic){
+     float crown=smoothstep(38.,124.,density14)*smoothstep(3.,12.,density14*max(scales.x,scales.y));
+     float narrow=1.-.21*crown;
+     scales*=narrow;
+     rgba.a=min(1.,rgba.a/(narrow*narrow));
+   }
    if(rgba.a<.002) return;
    vRgba = rgba;`,
     )
@@ -366,7 +372,7 @@ export function makeRenderer(canvas) {
     if (mountainInk<.5 && (actor==1u || actor==65535u))
       mountainInk=smoothstep(12.,43.,wp.y)*max(min(1.,banks*1.36),
           .93*smoothstep(5.,23.,detailPixels/max(1.,-viewCenter.z))*(1.-outer));
-    brushWeights=vec4(fine,small,wet*(1.-mountainInk),mountainInk);
+    brushWeights=vec4(fine,small,wet*(1.-mountainInk),actor==65532u?-1.:mountainInk);
     // Select pigment by projected size. Speed and input device never
     // change a brush at a fixed pose. Keep small, modelled subjects intact.
     brushDensity=(reverseGain>0. && !isOrthographic && !refined && (stone || actor==1u || vapor))

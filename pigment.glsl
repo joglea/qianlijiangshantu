@@ -33,6 +33,11 @@ float brushTip(vec3 p, float pitch, float tilt, float paper){
 // Linear interpolation on the six tetrahedra of a lattice cube.
 // The four shared corner values make the planes continuous at seams.
 // Unlike smoothed noise, changes of slope stay angular across splats.
+// Sample a lattice corner directly. Interpolation between the four
+// shared corners is performed explicitly by bedrock.
+float corner(vec3 p){
+  return texelFetch(mineralGrain,ivec3(floor(p)) & ivec3(63),0).r-.5;
+}
 float bedrock(vec3 q){
   vec3 base=floor(q)+.5, f=fract(q);
   vec3 first=step(f.yzx,f.xyz);
@@ -43,8 +48,8 @@ float bedrock(vec3 q){
   float a=max(f.x,max(f.y,f.z)), d=min(f.x,min(f.y,f.z));
   float b=f.x+f.y+f.z-a-d;
   return dot(vec4(1.-a,a-b,b-d,d),
-      vec4(crystal(base,0.),crystal(base+high,0.),
-           crystal(base+1.-low,0.),crystal(base+1.,0.)));
+      vec4(corner(base),corner(base+high),
+           corner(base+1.-low),corner(base+1.)));
 }
 // A broken seam between two tilted strata. A pale deposit on the upper
 // edge and pooled ink below share the fracture, with separate dry ends.
@@ -129,7 +134,7 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   // Close rock planes carry nested strokes at fixed world scales.
   // Gate the fine layers by the local projected footprint so a steep
   // surface cannot turn them into long screen-space filaments.
-  float nearSlab=1.-smoothstep(.008,.044,pitch);
+  float nearSlab=1.-smoothstep(.009,.049,pitch);
   if(nearSlab>.001){
     vec3 seam=vec3(.74*p.x+.67*p.z,p.y-.17*p.x,.74*p.z-.67*p.x+.29*p.y);
     vec3 cutPlane=seam*vec3(22.,6.,17.)+vec3(.75*bed+.56*chip,.51*wash,.64*bend);
@@ -202,7 +207,7 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
     float lip=fracture+.32*side+.15*tooth;
     float stepInk=smoothstep(-.23,-.07,lip)*(1.-smoothstep(-width,width,lip));
     float lift=smoothstep(-.02,.12,lip)*(1.-smoothstep(.11,.33,lip));
-    float shape=planes*(.45+.57*pale);
+    float shape=planes*(.49+.57*pale);
     float line=.142*fracture+exposure*(.087*lift-.158*stepInk);
     if(nearSlab>.001){
       vec3 chips=vec3(4.*face.x+face.y,face.y,3.*face.z)+.43*fracture;
@@ -213,6 +218,26 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
       line+=nearSlab*(.84*etched+(.017-.078*inkLoad)*dry);
       float fine=1.-smoothstep(.0016,.009,pitch);
       if(fine>.001)line+=fine*(.96*chisel(3.*chips,tip,side+fibre,125.*pitch));
+      // At very short range the larger strata fill the entire frame.
+      // Carry the fracture down to overlapping, broken planes. Keep the
+      // sloping axes periodic across each 16-unit camera-origin shift.
+      float close=1.-smoothstep(.005,.025,pitch);
+      if(close>.001){
+        vec3 stepAxis=vec3(3.*face.x+face.z,face.x+2.*face.y,3.*face.z-face.y);
+        vec3 slip=stepAxis+vec3(.44*fracture,.26*bed,.32*side);
+        float ridge=bedrock(slip);
+        float plane=crystal(slip.zxy+vec3(.5*ridge,.3*cut,.4*side),30.*pitch);
+        float fold=chisel(slip*2.+.38*ridge,tip,bed+plane,62.*pitch);
+        float press=smoothstep(-.29,.19,side+.61*cut-.42*plane);
+        float gap=.89*ridge-.48*plane+.28*etched+.18*fold;
+        float w=.038+min(.084,6.*pitch);
+        float inkSide=smoothstep(-.25,-.09,gap)*(1.-smoothstep(-w,w,gap));
+        float sun=smoothstep(-.01,.10,gap)*(1.-smoothstep(.11,.31,gap));
+        float mark=.211*ridge+.14*plane+1.28*fold+press*(.128*sun-.19*inkSide);
+        float strength=close*(.91+.21*pale);
+        ink+=strength*mark;
+        colour+=strength*vec3(.14,.03,-.09)*mark;
+      }
     }
     // Group interrupted, low-frequency cuts under the finer dabs.
     float flank=chisel(vec3(3.7,1.24,3.1)*vec3(p.x-.32*p.y,p.y,p.z+.23*p.y)+.24*wash,
@@ -353,6 +378,15 @@ vec3 ridgeWash(vec3 p,vec3 c,vec4 w) {
   float ledge=chisel(vec3(2.47,1.27,2.18)*dip+.23*field,cut,wash,.12);
   float mark=.067*field+.062*tint+.071*wash+.084*bed+.092*cut+
              .108*fibre+.086*split-.141*stroke+.88*ledge;
+  // Resolve a second group of angled nicks at intermediate distances.
+  // Share the base wash, break long contours and retain pale stone lips.
+  float resolved=smoothstep(12.,20.,brushDensity);
+  if(resolved>.001) {
+    float tip=crystal(15.8*r+.49*split,0.);
+    float plane=chisel(vec3(6.9,2.3,6.1)*dip+.24*bed,tip,split+bed,.28);
+    float faceGain=smoothstep(20.,28.,brushDensity);
+    mark+=resolved*(.115*tip+(1.02+.43*faceGain)*plane+.03*fibre+.13*ledge);
+  }
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-.41*w.y);
   return max(vec3(0.),c+w.x*pressure*(mark+vec3(.043,.016,-.017)*wash));
 }
@@ -370,15 +404,35 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     rapid=max(vec3(0.),c+w.x*(.136*wash+.096*nick-.077*ink+.009));
     if(rush>=.999)return rapid;
   }
-  float mid=(1.-smoothstep(15.,18.,brushDensity))*smoothstep(.25,.88,w.w);
+  float mid=(1.-smoothstep(28.,38.,brushDensity))*smoothstep(.25,.88,w.w);
   if(mid>.001) {
-    rapid=mix(ridgeWash(p,c,w),rapid,rush);
-    rush=mix(rush,1.,mid);
+    // Preserve the distant component while the middle and close
+    // scales exchange coverage, including the partly painted beds.
+    float share=(1.-rush)*mid;
+    rapid=(rapid*rush+ridgeWash(p,c,w)*share)/(rush+share);
+    rush+=share;
     if(rush>=.999)return rapid;
   }
   float footprint=max(length(dFdx(p)),length(dFdy(p)));
-  if(w.w>.5 && reverseGain>.0)
-    footprint=max(length(dFdx(rockLocal)),length(dFdy(rockLocal)));
+  if(w.w>.5 && reverseGain>.0){
+    // Account for both axes. A grazing view should filter the narrow
+    // direction without extinguishing grain on the resolved axis.
+    float dx=length(dFdx(rockLocal)),dy=length(dFdy(rockLocal));
+    footprint=mix(max(dx,dy),sqrt(.5*(dx*dx+dy*dy)),.67);
+  }
+  if(w.w<-.5){
+    // Individual leaf clusters on inferred slopes. Preserve gaps and
+    // vary the ink along a needle before adding short mineral dabs.
+    float leafGain=1.-smoothstep(.009,.026,footprint);
+    if(leafGain>.001){
+      vec3 q=vec3(20.*rockLocal.x-8.*rockLocal.y+12.*rockLocal.z,
+          16.*rockLocal.y+8.*rockLocal.x,20.*rockLocal.z-12.*rockLocal.x);
+      float leaf=crystal(q,24.*footprint), tip=crystal(2.*q.zxy+.56*leaf,50.*footprint);
+      float vein=chisel(q+leaf*.26,tip,leaf,28.*footprint);
+      float point=smoothstep(.13,.41,leaf+.41*tip);
+      c+=leafGain*w.x*(.098*leaf+.092*tip+.68*vein+.046*point)*vec3(.78,1.,.67);
+    }
+  }
   if(w.w>.005 && w.x>.005){
     float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
     vec3 value;
@@ -387,7 +441,11 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
       value=stoneInk(p,c,w.y,footprint);
       if(gain>.001)value=mix(value,brokenWash(p,c,w.y,footprint),gain);
     }
-    return mix(mix(c,value,w.x*w.w),rapid,rush);
+    vec3 brush=mix((value-c)*(w.x*w.w),rapid-c,rush);
+    // Overlap two partly independent stroke scales without the usual
+    // contrast trough at half coverage. The shared wash stays dominant.
+    float overlap=rush*(1.-rush)*smoothstep(14.,21.,brushDensity);
+    return max(vec3(0.),c+brush*(1.+.78*overlap));
   }
   if(w.x<.006)return c;
   float grain=0.;
