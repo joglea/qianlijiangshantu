@@ -5,8 +5,8 @@ from hashlib import sha256
 import sys
 root=Path(__file__).resolve().parent
 prior=root/'千里江山图-第十八版-工程与原卷.zip'
-increment=root/'千里江山图-第二十五版-工程增量.zip'
-full=root/'千里江山图-第二十五版-工程与原卷.zip'
+increment=root/'千里江山图-第二十六版-工程增量.zip'
+full=root/'千里江山图-第二十六版-工程与原卷.zip'
 
 def fingerprint(path):
     with path.open('rb') as f:
@@ -41,8 +41,12 @@ def include():
     yield root/'近飞复查清单.csv'
     yield root/'LICENSE'
     yield root/'.gitignore'
-    for sub in ['v25','v24','v23','v22','v21','v20','v19','v18','v17','v16','v15','v14','v13','accept12']:
+    for sub in ['v26','v25','v24','v23','v22','v21','v20','v19','v18','v17','v16','v15','v14','v13','accept12']:
         for f in (root/'checks'/sub).rglob('*'):
+            if sub=='v26':
+                top=f.relative_to(root/'checks'/sub).parts[0]
+                if top in ('v25-bundle','static') or top.startswith(('test-','trial-','check-','probe','pale-','gate-','blend-','leaf-','slip-','shelf-','facet-','trim-')):continue
+                if f.name.endswith('-rapid.json') and not f.name.startswith(('old-','old2-','new-','new2-','release-','repeat-','reference-')):continue
             if sub=='v25':
                 top=f.relative_to(root/'checks'/sub).parts[0]
                 if top in ('v24-bundle','static') or top.startswith(('test-','trial-','check-','probe','pale-','gate-','shelf-','facet-','trim-')):continue
@@ -149,6 +153,11 @@ def write(delta=False):
         assert len(z.namelist())==len(files)
     with project_reader(f) as z:
         assert json.loads(z.read('checks/results.json'))['passed']
+        for name in ('inspection','offline','dolly','cells','recovery','before-turn','after-turn','before-motion/data','after-motion/data','burst','after-solo/data','after-orbit/data','texture','after/slopes','flight','flow','gestures','macro','runs','clearance','fallback','heights','models','field','nibs','release-rapid','old-falls-rapid','release-falls-rapid','reference-falls-rapid','repeat-falls-rapid','new-pair-rapid','new2-pair-rapid','old-pair-rapid','old2-pair-rapid'):
+            assert json.loads(z.read(f'checks/v26/{name}.json'))['passed'],name
+        for label in ('old','new'):
+            for repeat in range(1,5):
+                assert json.loads(z.read(f'checks/v26/{label}-reverse{repeat}-rapid.json'))['passed']
         for name in ('inspection','offline','dolly','cells','recovery','before-motion/data','after-motion/data','burst','after-solo/data','after-orbit/data','texture','after/slopes','flight','flow','gestures','macro','runs','clearance','fallback','heights','models','field','nibs','release-rapid','old-falls-rapid','release-falls-rapid','reference-falls-rapid','repeat-falls-rapid','new-pair-rapid','new2-pair-rapid','old-pair-rapid','old2-pair-rapid'):
             assert json.loads(z.read(f'checks/v25/{name}.json'))['passed'],name
         for name in ('inspection','offline','dolly','cells','recovery','before-motion/data','after-motion/data','burst','after-solo/data','after-orbit/data','texture','after/slopes','flight','flow','gestures','macro','runs','clearance','fallback','heights','models','field','nibs','release-rapid','old-falls-rapid','release-falls-rapid','reference-falls-rapid','repeat-falls-rapid','new-pair-rapid','new2-pair-rapid','old-pair-rapid','old2-pair-rapid'):
