@@ -27,18 +27,26 @@ def compact(raw,meta):
     return np.concatenate([raw[:first],shell,raw[end:]])
 
 if __name__=='__main__':
-    import sys
     root=Path("public/atlas")
     table=json.loads(Path('peaks.json').read_text(encoding='utf8'))
-    total=0
+    relief=json.loads(Path('reverse14.json').read_text(encoding='utf8'))
+    total=trees=0
     for k,m in table.items():
         src=gzip.decompress((root/(m["key"]+".gsp")).read_bytes())
         a=np.frombuffer(src,"u1").reshape(16,m["count"]).T
         packed=compact(a,m)
+        # The later reverse survey stored trees outside the peak base.
+        # Keep these individually modelled branches in their source frame.
+        extra=relief[m['key']]
+        packet=gzip.decompress((root.parent/"relief"/(m['key']+".gsz")).read_bytes())
+        grove=np.frombuffer(packet,"u1").reshape(extra["count"],16)[extra["rock"]:]
+        assert len(grove)==extra['trees']*extra['perTree']
+        trees+=extra['trees']
+        packed=np.concatenate([packed,grove])
         assert np.all(packed[:,12:15]>0)
         assert np.array_equal(a[:m["front"]],packed[:m["front"]])
         target=root/("arc"+k+".gsp")
         data=gzip.compress(packed.T.copy().tobytes(),compresslevel=3,mtime=0)
         total+=len(data)
         target.write_bytes(data)
-    print(len(table),total)
+    print(len(table),total,trees)

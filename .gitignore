@@ -71,6 +71,7 @@ checks/v27/*
 !checks/v28/
 checks/v28/*
 !checks/v28/*.mjs
+!checks/v28/validate-arcs.py
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

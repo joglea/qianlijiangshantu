@@ -109,8 +109,21 @@ export async function read(key, x, range = null, indexed = false) {
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
   mesh.userData.size = packed.total;
-  if (key.startsWith("arc"))
-    mesh.userData.frontCount = peaks[key.slice(3)].front;
+  if (key.startsWith("arc")) {
+    const peak = peaks[key.slice(3)],
+      back = relief[peak.key];
+    const grove = n - back.trees * back.perTree;
+    if (grove <= peak.front) throw Error("Incomplete orbit model " + key);
+    // The compact shell is followed directly by the reverse grove.
+    // Preserve the existing leaf actor and per-tree wind motion.
+    Object.assign(mesh.userData, {
+      frontCount: peak.front,
+      rockBed: grove,
+      ridgeEnd: grove,
+      grove,
+      treeCount: back.trees,
+    });
+  }
   if (key.startsWith("peak"))
     mesh.userData.frontCount = Math.max(
       0,
@@ -518,6 +531,11 @@ export class Atlas {
       for (const [k, x] of this.plan({ ...s, yaw }, aspect, true, false))
         plan.set(k, x);
     }
+    // A slow turn can exceed the normal 2.85 s rock cache lifetime.
+    // Retain only the adjacent foothills around this pivot, off scene.
+    this.coverBanks = new Set(
+      [...plan.keys()].filter((k) => k.startsWith("rock")),
+    );
     this.warm = new Set(plan.keys());
     await this.prepare(plan);
     return first;
@@ -761,6 +779,13 @@ export class Atlas {
       }
       this.warm = null;
     }
+    if (
+      this.coverBanks &&
+      !this.warm &&
+      (![...active].some((k) => k.startsWith("arc")) ||
+        ![...this.coverBanks].some((k) => active.has(k)))
+    )
+      this.coverBanks = null;
     // Prioritise heavy upgrades while the previous representation is still
     // drawn. A just-requested key is not yet an active GPU model.
     // A far tile covers the background but cannot resolve the near
@@ -876,7 +901,7 @@ export class Atlas {
         count += m.userData.size;
       } else {
         if (m.parent) this.scene.remove(m);
-        if (this.warm?.has(key)) continue;
+        if (this.warm?.has(key) || this.coverBanks?.has(key)) continue;
         if (
           now - row.used >
             (/^(rock|peak|face|draft|bud|pen|shore)/.test(key) ? 2850 : 7800) &&
