@@ -30,6 +30,27 @@ function basis(bytes, j) {
     1 - 2 * s * s * (x * x + y * y),
   ];
 }
+// Tilt the strata in world coordinates, so neighbouring parent ellipsoids
+// agree at a joint, even after the worker rebases the camera-local buffer.
+function relief(x, y, z) {
+  const a = 0.81 * x + 0.59 * z - 0.23 * y,
+    b = 0.81 * z - 0.59 * x;
+  const fold =
+    Math.sin(0.91 * a + 0.24 * b) + 0.56 * Math.sin(0.71 * b - 0.41 * y);
+  const bed = Math.sin(2.42 * y + 0.6 * a - 0.49 * b + 0.91 * fold);
+  const wall =
+    Math.cos(2.93 * a + 0.64 * y + 1.12 * fold) + 0.37 * Math.sin(b * 3.71);
+  // Broad shelves, short shadowed breaks and a lifted lip.
+  const seam = bed - 0.38 * wall;
+  return (
+    0.36 * fold +
+    0.25 * bed +
+    0.17 * wall +
+    clamp(5 * seam, -1, 1) *
+      clamp(1.05 - Math.abs(seam) * 1.14, 0, 1) *
+      clamp(0.59 + 0.57 * wall, 0, 1)
+  );
+}
 export function partition(sources, view) {
   const { eye, right, up, back, tan, aspect, pixels, budget } = view;
   // Rank by projected coverage, with a margin around all four edges.
@@ -156,8 +177,18 @@ export function partition(sources, view) {
           // Broken, nested flecks run across the deposit. Their displacement
           // and pressure stay bound to their parent under rotation and sorting.
           const cut = split < -0.48;
+          const shelf = front
+            ? 0
+            : relief(
+                x + anchor[0] + frame[0] * a * u + frame[3] * b * v,
+                y + anchor[1] + frame[1] * a * u + frame[4] * b * v,
+                z + anchor[2] + frame[2] * a * u + frame[5] * b * v,
+              );
+          const facing = sign(frame[7] + 0.31 * frame[6] - 0.48 * frame[8]);
           const shift =
-            handed * (0.13 * facet + (rand() - 0.5) * 0.07) * Math.min(a, b) +
+            (handed * (0.13 * facet + (rand() - 0.5) * 0.07) +
+              0.19 * facing * shelf) *
+              Math.min(a, b) +
             c * (rand() - 0.5) * 0.62;
           const base = next * 16;
           for (let q = 0; q < 3; q++) {
@@ -172,6 +203,7 @@ export function partition(sources, view) {
           const ink = level === 0 ? 0.21 : level === 1 ? 0.36 : 0.53;
           const tone =
             1 +
+            0.225 * shelf +
             ink * (0.82 * facet + 0.54 * (rand() - 0.5) + (cut ? -0.54 : 0.12));
           for (let q = 0; q < 3; q++)
             out[base + q] = clamp(

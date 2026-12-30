@@ -30,6 +30,36 @@ float brushTip(vec3 p, float pitch, float tilt, float paper){
   float tooth=smoothstep(.105,.36,dry+.28*load-.14*paper);
   return (body+.36*tooth)*(.19+.81*taper);
 }
+// Linear interpolation on the six tetrahedra of a lattice cube.
+// The four shared corner values make the planes continuous at seams.
+// Unlike smoothed noise, changes of slope stay angular across splats.
+float bedrock(vec3 q){
+  vec3 base=floor(q)+.5, f=fract(q);
+  vec3 first=step(f.yzx,f.xyz);
+  vec3 high=first*(1.-first.zxy);
+  vec3 low=(1.-first)*first.zxy;
+  // Consistent ordering on a tie, including the body diagonal.
+  if(f.x==f.y && f.y==f.z){high=vec3(1.,0.,0.);low=vec3(0.,0.,1.);}
+  float a=max(f.x,max(f.y,f.z)), d=min(f.x,min(f.y,f.z));
+  float b=f.x+f.y+f.z-a-d;
+  return dot(vec4(1.-a,a-b,b-d,d),
+      vec4(crystal(base,0.),crystal(base+high,0.),
+           crystal(base+1.-low,0.),crystal(base+1.,0.)));
+}
+// A broken seam between two tilted strata. A pale deposit on the upper
+// edge and pooled ink below share the fracture, with separate dry ends.
+float chisel(vec3 q, float grit, float cover, float pitch){
+  float face=bedrock(q);
+  // Integer shears preserve the repeat length when the camera rebases.
+  float shelf=crystal(vec3(q.y+q.z,q.z-q.x,q.x+q.y)+12.37,pitch*1.42);
+  float gap=face-.62*shelf+.071*grit;
+  float width=.043+min(.09,.32*pitch);
+  float openFace=smoothstep(-width,width,gap);
+  float dry=smoothstep(-.19,.16,cover+.78*shelf+.17*grit);
+  float ledge=smoothstep(-.06,.12,gap)*(1.-smoothstep(.12,.31,gap));
+  float lip=smoothstep(-.21,-.05,gap)*(1.-openFace);
+  return (.14*face+.062*shelf)+dry*(.112*ledge-.168*lip+.049*(openFace-.5));
+}
 vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   // Independent, orthogonal bases for the cut and the deposited pigment.
   // Only the broad wash follows gravity. The finer grains are equiaxed.
@@ -136,6 +166,24 @@ vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
     }
     ink+=nearSlab*pigment;
     colour+=nearSlab*(vec3(.024,.009,-.016)*mica+vec3(-.021,-.006,.012)*ridge);
+  }
+  // Directional cuts connect groups of smaller dabs across a rock.
+  float planes=1.-smoothstep(.032,.15,pitch);
+  if(planes>.001){
+    vec3 dip=vec3(.81*p.x+.59*p.z-.24*p.y,p.y+.21*p.x,
+                  .81*p.z-.59*p.x+.12*p.y);
+    float mass=chisel(vec3(2.47,1.27,2.18)*dip+.23*field,cut,wash,2.5*pitch);
+    ink+=planes*.78*mass;
+    colour+=planes*mass*vec3(.16,.034,-.09);
+    if(nearSlab>.001){
+      // 64-texel periods align at each 16-unit local origin.
+      vec3 local=vec3(12.*rockLocal.x+8.*rockLocal.z-4.*rockLocal.y,
+                       8.*rockLocal.y+4.*rockLocal.x,12.*rockLocal.z-8.*rockLocal.x);
+      float chipFace=chisel(local+.23*bed,tooth,field+fibre,16.*pitch);
+      ink+=nearSlab*.91*chipFace;
+      float resolve=1.-smoothstep(.003,.016,pitch);
+      if(resolve>.001)ink+=resolve*.84*chisel(4.*local+.17*chip,split,bed+cut,64.*pitch);
+    }
   }
   float pressure=(.52+.48*smoothstep(.05,.29,c.g))*(1.-(.48-.32*nearSlab)*small);
   return max(vec3(0.),c+pressure*(ink+colour));
