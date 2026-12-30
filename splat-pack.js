@@ -1,3 +1,4 @@
+import { indexCentres } from "./order-grid.js";
 import { ends } from "./rock-grain.js";
 // Replacing splats keeps the precise and broad representations mutually exclusive.
 // Parent IDs in the differential tile are strictly increasing.
@@ -65,5 +66,9 @@ export function packSplats(job) {
     packed.bytes.set(accents, baseEnd * 16 + ridges.length);
     packed.total += extra;
   }
-  return { ...packed, baseEnd, n };
+  const buckets =
+    job.indexed && packed.total > 12000
+      ? indexCentres(packed.bytes, packed.total)
+      : null;
+  return { ...packed, baseEnd, n, buckets };
 }

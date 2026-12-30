@@ -1,0 +1,91 @@
+// Bucket local half-float centres once. The packed records stay in their
+// original order: all material, split and animation ids are source indices.
+import { DataUtils } from "three";
+export const half = new Float32Array(65536);
+for (let i = 0; i < 65536; i++) half[i] = DataUtils.fromHalfFloat(i);
+
+export function indexCentres(bytes, count) {
+  const h = new Uint16Array(bytes.buffer, bytes.byteOffset, count * 8);
+  // An occasional distant record can share a bin because of the wrap.
+  // Its exact bounds below are still conservative.
+  const offsets = new Uint32Array(32768),
+    ids = new Uint32Array(count),
+    bin = new Uint16Array(count);
+  for (let i = 0, j = 2; i < count; i++, j += 8) {
+    const k =
+      ((half[h[j]] >> 4) & 31) |
+      (((half[h[j + 1]] >> 4) & 31) << 5) |
+      (((half[h[j + 2]] >> 4) & 31) << 10);
+    bin[i] = k;
+    offsets[k]++;
+  }
+  let total = 0,
+    n = 0;
+  for (let k = 0; k < offsets.length; k++) {
+    const m = offsets[k];
+    if (!m) continue;
+    n++;
+    offsets[k] = total;
+    total += m;
+  }
+  for (let i = 0; i < count; i++) ids[offsets[bin[i]]++] = i;
+  const bounds = new Float32Array(n * 5);
+  let start = 0,
+    ptr = 0;
+  for (const end of offsets) {
+    if (!end) continue;
+    let l = Infinity,
+      b = l,
+      f = l,
+      r = -l,
+      t = r,
+      q = r;
+    for (let i = start; i < end; i++) {
+      const j = ids[i] * 8 + 2,
+        x = half[h[j]],
+        y = half[h[j + 1]],
+        z = half[h[j + 2]];
+      l = Math.min(l, x);
+      b = Math.min(b, y);
+      f = Math.min(f, z);
+      r = Math.max(r, x);
+      t = Math.max(t, y);
+      q = Math.max(q, z);
+    }
+    bounds[ptr++] = (r + l) * 0.5;
+    bounds[ptr++] = (t + b) * 0.5;
+    bounds[ptr++] = (q + f) * 0.5;
+    bounds[ptr++] = 0.5 * Math.hypot(r - l, t - b, q - f) + 0.005;
+    bounds[ptr++] = end;
+    start = end;
+  }
+  return { ids, bounds };
+}
+
+// The actual vertex shader clips centres. Expand by the maximum possible
+// motion, then reject only entire buckets beyond one of the four planes.
+export function visibleBins(grid, origin, view, pad, visit) {
+  const { bounds } = grid,
+    { eye, right, up, back, tan, aspect } = view;
+  const tx = tan * aspect,
+    ty = tan,
+    ax = Math.hypot(1, tx),
+    ay = Math.hypot(1, ty);
+  const x0 = origin[0] - eye[0],
+    y0 = origin[1] - eye[1],
+    z0 = origin[2] - eye[2];
+  for (let i = 0; i < bounds.length; i += 5) {
+    const x = bounds[i] + x0,
+      y = bounds[i + 1] + y0,
+      z = bounds[i + 2] + z0,
+      r = bounds[i + 3] + pad;
+    const d = -x * back[0] - y * back[1] - z * back[2];
+    if (
+      d + r <= 0 ||
+      Math.abs(x * right[0] + y * right[1] + z * right[2]) > d * tx + r * ax ||
+      Math.abs(x * up[0] + y * up[1] + z * up[2]) > d * ty + r * ay
+    )
+      continue;
+    visit(i ? bounds[i - 1] : 0, bounds[i + 4], d - r);
+  }
+}

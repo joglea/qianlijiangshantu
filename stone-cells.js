@@ -1,8 +1,9 @@
 // Split broad ellipsoids in their own tangent frame. Each level keeps
 // the central portion of the old wash. The surrounding dabs carry
 // the smaller planes, clefts and chipped rims in 3D, including thickness.
+import { visibleBins, half as floats } from "./order-grid.js";
 import { DataUtils } from "three";
-const f = DataUtils.fromHalfFloat,
+const f = (val) => floats[val],
   h = DataUtils.toHalfFloat;
 const scale = Array.from({ length: 256 }, (_, i) =>
   Math.exp(((i - 1) * 21) / 254 - 12),
@@ -68,44 +69,70 @@ export function partition(sources, view) {
     const dx = origin[0] - eye[0],
       dy = origin[1] - eye[1],
       dz = origin[2] - eye[2];
-    for (let j = 0; j < bytes.length; j += 16) {
-      if (bytes[j + 3] < 32 || bytes[j + 12] < 103) continue;
-      const k = j / 2 + 2;
-      const x = dx + f(half[k]),
-        y = dy + f(half[k + 1]),
-        z = dz + f(half[k + 2]);
-      if (src.terrain && y + eye[1] < 11) continue;
-      if (view.ortho && j / 16 >= src.front) continue;
-      const depth = -x * back[0] - y * back[1] - z * back[2];
-      if (depth < 0.18) continue;
-      const a = scale[bytes[j + 12]],
-        b = scale[bytes[j + 13]];
-      const height = view.ortho ? 0.5 * view.span : tan * depth,
-        pad = 2.55 * Math.max(a, b) + 0.62;
-      if (height > 31 + pad) continue;
-      const px = x * right[0] + y * right[1] + z * right[2],
-        u = Math.abs(px);
-      if (u > height * aspect * 1.38 + pad) continue;
-      const py = x * up[0] + y * up[1] + z * up[2],
-        v = Math.abs(py);
-      if (v > height * 1.38 + pad) continue;
-      const size = (Math.sqrt(a * b) * pixels) / (2 * height);
-      if (size < 2.5 || a > 4.8 || b > 4.8) continue;
-      const r = Math.max(
-        0,
-        (u - pad * 0.42) / (height * aspect),
-        (v - pad * 0.42) / height,
+    let candidates;
+    if (src.buckets && !view.ortho) {
+      const ids = src.buckets.ids;
+      const picks = new Uint32Array(Math.ceil(bytes.length / 512));
+      const pad = 2.55 * 4.8 + 0.62;
+      visibleBins(
+        src.buckets,
+        origin,
+        { ...view, tan: tan * 1.38 },
+        pad,
+        (start, end, near) => {
+          if (near * tan > 31 + pad) return;
+          for (let i = start; i < end; i++) {
+            const id = ids[i];
+            if (id * 16 < bytes.length) picks[id >>> 5] |= 1 << (id & 31);
+          }
+        },
       );
-      const weight = size / (0.8 + 0.75 * r * r);
-      const bin =
-        clamp(Math.floor(8 + (8 * px) / (height * aspect)), 0, 15) +
-        16 * clamp(Math.floor(6 + (6 * py) / height), 0, 11);
-      if (bytes[j + 3] > 120 && r < 1.15)
-        depthMap[bin] = Math.min(depthMap[bin], depth);
-      const band = clamp(Math.floor(2.25 * Math.log2(weight)), 0, 15);
-      if (bands[band].length >= budget / 6) continue;
-      bands[band].push({ src, j, size, depth, bin });
-      nearest = Math.min(nearest, depth);
+      candidates = picks;
+    }
+    for (let group = 0; group < bytes.length; group += 512) {
+      let mask = candidates ? candidates[group >>> 9] : -1;
+      while (mask) {
+        const j = group + (31 - Math.clz32(mask & -mask)) * 16;
+        mask &= mask - 1;
+        if (j >= bytes.length) break;
+        if (bytes[j + 3] < 32 || bytes[j + 12] < 103) continue;
+        const k = j / 2 + 2;
+        const x = dx + f(half[k]),
+          y = dy + f(half[k + 1]),
+          z = dz + f(half[k + 2]);
+        if (src.terrain && y + eye[1] < 11) continue;
+        if (view.ortho && j / 16 >= src.front) continue;
+        const depth = -x * back[0] - y * back[1] - z * back[2];
+        if (depth < 0.18) continue;
+        const a = scale[bytes[j + 12]],
+          b = scale[bytes[j + 13]];
+        const height = view.ortho ? 0.5 * view.span : tan * depth,
+          pad = 2.55 * Math.max(a, b) + 0.62;
+        if (height > 31 + pad) continue;
+        const px = x * right[0] + y * right[1] + z * right[2],
+          u = Math.abs(px);
+        if (u > height * aspect * 1.38 + pad) continue;
+        const py = x * up[0] + y * up[1] + z * up[2],
+          v = Math.abs(py);
+        if (v > height * 1.38 + pad) continue;
+        const size = (Math.sqrt(a * b) * pixels) / (2 * height);
+        if (size < 2.5 || a > 4.8 || b > 4.8) continue;
+        const r = Math.max(
+          0,
+          (u - pad * 0.42) / (height * aspect),
+          (v - pad * 0.42) / height,
+        );
+        const weight = size / (0.8 + 0.75 * r * r);
+        const bin =
+          clamp(Math.floor(8 + (8 * px) / (height * aspect)), 0, 15) +
+          16 * clamp(Math.floor(6 + (6 * py) / height), 0, 11);
+        if (bytes[j + 3] > 120 && r < 1.15)
+          depthMap[bin] = Math.min(depthMap[bin], depth);
+        const band = clamp(Math.floor(2.25 * Math.log2(weight)), 0, 15);
+        if (bands[band].length >= budget / 6) continue;
+        bands[band].push({ src, j, size, depth, bin });
+        nearest = Math.min(nearest, depth);
+      }
     }
   }
   const out = new Uint8Array(Math.ceil(budget / 2048) * 32768);
@@ -115,7 +142,8 @@ export function partition(sources, view) {
       Math.round((c - back[i] * (Number.isFinite(nearest) ? nearest : 0)) / 8) *
       8,
   );
-  let next = 0;
+  let next = 0,
+    reused = 0;
   const groups = new Map();
   const tiers = [0, 0, 0];
   let planned = 0;
@@ -140,6 +168,28 @@ export function partition(sources, view) {
     const { bytes, origin, half } = src;
     for (const [j, tier] of list) {
       ids.push(j / 16);
+      // Cache intrinsic child centres and pigment, never the quantised
+      // position in a previous camera's floating origin.
+      const start = next;
+      const amount = [8, 20, 44][tier];
+      const cache = src.memory;
+      const saved = cache?.get(j);
+      if (saved && saved.tier >= tier) {
+        const { paint, centres } = saved;
+        out.set(
+          paint.length === amount * 16 ? paint : paint.subarray(0, amount * 16),
+          next * 16,
+        );
+        for (let i = 0; i < amount; i++, next++) {
+          const t = next * 8 + 2;
+          pos[t] = h(centres[3 * i] - anchor[0]);
+          pos[t + 1] = h(centres[3 * i + 1] - anchor[1]);
+          pos[t + 2] = h(centres[3 * i + 2] - anchor[2]);
+        }
+        reused += amount;
+        continue;
+      }
+      const centres = cache ? new Float64Array(amount * 3) : null;
       const k = j / 2 + 2;
       const x = origin[0] + f(half[k]) - anchor[0],
         y = origin[1] + f(half[k + 1]) - anchor[1],
@@ -193,12 +243,13 @@ export function partition(sources, view) {
           const base = next * 16;
           for (let q = 0; q < 3; q++) {
             const d = q === 0 ? x : q === 1 ? y : z;
-            pos[next * 8 + 2 + q] = h(
+            const value =
               d +
-                frame[q] * a * u +
-                frame[3 + q] * b * v +
-                frame[6 + q] * shift,
-            );
+              frame[q] * a * u +
+              frame[3 + q] * b * v +
+              frame[6 + q] * shift;
+            pos[next * 8 + 2 + q] = h(value);
+            if (centres) centres[(next - start) * 3 + q] = value + anchor[q];
           }
           const ink = level === 0 ? 0.21 : level === 1 ? 0.36 : 0.53;
           const tone =
@@ -235,6 +286,14 @@ export function partition(sources, view) {
           next++;
         }
       }
+      if (cache) {
+        if (cache.size >= 4096) cache.delete(cache.keys().next().value);
+        cache.set(j, {
+          tier,
+          centres,
+          paint: out.slice(start * 16, next * 16),
+        });
+      }
     }
     spans.push({
       lo,
@@ -250,5 +309,6 @@ export function partition(sources, view) {
     anchor,
     spans,
     tiers,
+    reused,
   };
 }

@@ -1247,6 +1247,7 @@ async function init() {
       ]),
       sortCapacity: spark.current.maxSplats,
       orderStats: { ...orderStats },
+      orbitOrder: { ...spark.orbitOrder },
       sortRecords: spark.current.numSplats,
       queued: atlas.queue.size,
       draw: r.info.render.calls,

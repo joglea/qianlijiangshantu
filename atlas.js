@@ -81,8 +81,8 @@ export async function loadRecords(key, range = null) {
     ridges,
   };
 }
-export async function read(key, x, range = null) {
-  const load = () => loadRecords(key, range);
+export async function read(key, x, range = null, indexed = false) {
+  const load = async () => ({ ...(await loadRecords(key, range)), indexed });
   const records = await load();
   const ridgeCount = (records.ridges?.length || 0) / 16;
   const offset = records.range?.offset ?? 0;
@@ -102,6 +102,7 @@ export async function read(key, x, range = null) {
   });
   await mesh.initialized;
   mesh.name = key;
+  mesh.userData.buckets = packed.buckets;
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);
@@ -151,7 +152,7 @@ export class Atlas {
       return Promise.resolve();
     }
     if (this.queue.has(k)) return this.queue.get(k);
-    const promise = read(k, x)
+    const promise = read(k, x, null, this.indexed)
       .then((m) => {
         this.live.set(k, { mesh: m, used: performance.now() });
         this.queue.delete(k);
@@ -214,6 +215,7 @@ export class Atlas {
       throw Error("Incomplete height data");
   }
   plan(s, aspect, free, flat) {
+    this.indexed = free && !flat && !s.flight && !!s.mountain;
     const half = Math.min(1180, s.span * aspect * 0.51),
       side = Math.abs(Math.sin(s.yaw));
     const x = s.target.x;

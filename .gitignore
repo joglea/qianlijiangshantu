@@ -65,6 +65,9 @@ checks/v26/*
 !checks/v26/*.mjs
 !checks/v26/visual.py
 !checks/v26/gallery.html
+!checks/v27/
+checks/v27/*
+!checks/v27/*.mjs
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

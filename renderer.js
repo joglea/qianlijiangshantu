@@ -5,6 +5,8 @@ import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { flightOrder } from "./flight-order";
+import { coverPass } from "./cover-pass";
+import { viewOrder } from "./view-order";
 import { RockDetail } from "./rock-detail";
 import { animate } from "./motion";
 import { nibGLSL } from "./rock-grain";
@@ -380,6 +382,9 @@ export function makeRenderer(canvas) {
     vec3 ndcCenter = clipCenter.xyz / clipCenter.w;`,
     );
   const movement = animate(spark, mat, u.clockS);
+  const local = viewOrder(spark);
+  const coverage = coverPass(r, spark, layer);
+  spark.orbitOrder = local.stats;
   const order = flightOrder(r.getContext());
   const fullStdDev = spark.maxStdDev,
     fullAlpha = spark.minAlpha;
@@ -420,10 +425,24 @@ export function makeRenderer(canvas) {
     eye(camera, s);
     monitorFlight = !!s.flight && !s.objectKey;
     const fast = state.fastTravel || 0;
+    const direct =
+      !camera.isOrthographicCamera &&
+      !s.flight &&
+      !s.objectKey &&
+      s.span < 340 &&
+      /^peak(0801|0803|0906)$/.test(s.mountain);
+    local.enable(direct && camera);
+    coverage.setup(direct, s.radius, s.span);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);
     sprint = fast > 0.5;
-    mat.uniforms.cellGain.value = rocks.update(s, state, camera, layer.height);
+    mat.uniforms.cellGain.value = rocks.update(
+      s,
+      state,
+      camera,
+      layer.height,
+      direct,
+    );
     mat.uniforms.waterLayers.value = state.waterLayers ?? 15;
     mat.uniforms.registeredInk.value = s.canonical
       ? state.fit
@@ -554,7 +573,7 @@ export function makeRenderer(canvas) {
     const update = spark.autoUpdate;
     if (sprint && spark.sorting) spark.autoUpdate = false;
     try {
-      r.render(scene, camera);
+      coverage.render(scene, camera);
     } finally {
       spark.autoUpdate = update;
     }
