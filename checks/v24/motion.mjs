@@ -10,6 +10,93 @@ const label = process.argv[2] || "after",
   ref = process.env.QIANLI_REFERENCE_BUNDLE;
 const dir = root + label + "-motion/";
 fs.mkdirSync(dir, { recursive: true });
+const peaks = JSON.parse(fs.readFileSync("peaks.json"));
+// Requests include hills beside the frame. Test every packed ellipsoid,
+// including the reverse relief, fine ends and inferred vegetation. A sphere
+// of four largest-axis sigmas conservatively covers the rendered footprint.
+import { build } from "esbuild";
+import { DataUtils, Vector3 } from "three";
+import { packSplats } from "../../splat-pack.js";
+let loadRecords;
+async function records(key) {
+  if (!loadRecords) {
+    const built = await build({
+      entryPoints: ["atlas.js"],
+      format: "esm",
+      platform: "browser",
+      bundle: true,
+      write: false,
+    });
+    ({ loadRecords } = await import(
+      "data:text/javascript;base64," +
+        Buffer.from(built.outputFiles[0].contents).toString("base64")
+    ));
+  }
+  const fetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (path) =>
+      new Response(
+        fs.readFileSync(
+          new URL(String(path), new URL("../../public/", import.meta.url)),
+        ),
+      );
+    return packSplats(await loadRecords(key));
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}
+async function absentPeaks(frame) {
+  const eye = new Vector3(...frame.eye);
+  const forward = new Vector3(...frame.target).sub(eye);
+  const ty = (frame.span * 0.5) / forward.length(),
+    tx = (ty * frame.view.W) / frame.view.H;
+  assert(Number.isFinite(ty) && ty > 0);
+  forward.normalize();
+  const right = forward
+    .clone()
+    .cross(new Vector3(0, 1, 0))
+    .normalize();
+  const up = right.clone().cross(forward);
+  const v = new Vector3();
+  const absent = [];
+  for (const key of frame.wanted.filter((k) => !frame.peaks.includes(k))) {
+    const p = peaks[key.slice(4)];
+    const { bytes, total } = await records(key);
+    const bits = new Uint16Array(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.length / 2,
+    );
+    const f = DataUtils.fromHalfFloat,
+      scale = Array.from({ length: 256 }, (_, i) =>
+        Math.exp(((i - 1) * 21) / 254 - 12),
+      );
+    let overlap = 0,
+      minGap = Infinity;
+    const normX = Math.hypot(1, tx),
+      normY = Math.hypot(1, ty);
+    for (let i = 0; i < total; i++) {
+      const j = i * 8 + 2,
+        h = i * 16 + 12;
+      v.set(
+        f(bits[j]) + p.origin[0],
+        f(bits[j + 1]) + p.origin[1],
+        f(bits[j + 2]) + p.origin[2],
+      ).sub(eye);
+      const depth = forward.dot(v);
+      const d = Math.max(
+        -depth,
+        (Math.abs(right.dot(v)) - tx * depth) / normX,
+        (Math.abs(up.dot(v)) - ty * depth) / normY,
+      );
+      const radius = 4 * scale[Math.max(bytes[h], bytes[h + 1], bytes[h + 2])];
+      minGap = Math.min(minGap, d - radius);
+      if (d <= radius) overlap++;
+    }
+    absent.push({ key, total, overlap, minGap });
+  }
+  return absent;
+}
 const out = { passed: false, errors: [], cases: [] };
 const save = () =>
   fs.writeFileSync(dir + "data.json", JSON.stringify(out, null, 2));
@@ -135,6 +222,7 @@ try {
                 view,
                 span: q.span,
                 eye: q.eye,
+                target: q.target,
                 fast: q.fastTravel,
                 count: q.rockCount,
                 peaks: q.display.filter((k) => k.startsWith("peak")),
@@ -210,7 +298,9 @@ try {
       const local = first.image.zones.map(
         (value, i) => value / last.image.zones[i],
       );
-      out.cases.push({ name, drift, ratio, local, full, first, last });
+      const absent = await absentPeaks(first);
+      if (absent.length) console.log("Pending model coverage", name, absent);
+      out.cases.push({ name, drift, ratio, local, full, first, last, absent });
       console.log(
         name,
         first.view,
@@ -248,7 +338,10 @@ try {
           r.full &&
           r.ratio > 0.85 &&
           Math.min(...r.local) > 0.85 &&
-          r.first.wanted.every((key) => r.first.peaks.includes(key)),
+          r.absent.every(
+            ({ total, overlap, minGap }) =>
+              total > 0 && overlap === 0 && minGap > 0,
+          ),
       ),
     );
   out.passed = true;
