@@ -515,6 +515,7 @@ export class Atlas {
       };
       const steps = moving ? [0.16, 0.39, 0.68, 0.93, 1.24, 1.6, 1.94] : [0];
       this.warmNear = new Set();
+      this.visibleRidges = new Set();
       // In a narrow viewport the eye can be several hundred units away
       // from a ridge that still fills a third of the screen. Rank sampled
       // surface coverage at the actual pose before predicting later poses.
@@ -547,6 +548,7 @@ export class Atlas {
           if (coverage < 5) continue;
           const priority = -400 - coverage / points.length;
           this.warmNear.add(k);
+          this.visibleRidges.add(k);
           queueForDisplay.set(k, priority);
           add(k, hill.origin, priority, hill.count);
         }
@@ -634,7 +636,15 @@ export class Atlas {
         this.predicted.set(key, row.x);
       }
     }
+    // Two ridges already intersecting a phone viewport may be stuck
+    // behind shoreline requests even though they are first in onDeck.
+    // Start those requests with the banks, preserving both the prediction
+    // and presentation budgets. This does not change the desktop route.
     let started = 0;
+    const priority =
+      innerWidth < 700
+        ? this.onDeck.filter((k) => this.visibleRidges.has(k)).slice(0, 2)
+        : [];
     for (const [k, x] of this.predicted) {
       if (this.live.has(k)) {
         this.live.get(k).used = now;
@@ -643,7 +653,15 @@ export class Atlas {
       // Reserve speculative slots for mountains even while shoreline
       // tiles and small-object requests occupy the normal queue.
       const limit =
-        innerWidth < 700 ? 5 : k.startsWith("peak") ? (moving ? 16 : 12) : 10;
+        innerWidth < 700
+          ? priority.includes(k)
+            ? 11
+            : 5
+          : k.startsWith("peak")
+            ? moving
+              ? 16
+              : 12
+            : 10;
       if (this.queue.has(k) || this.queue.size >= limit || started >= 5)
         continue;
       started++;
