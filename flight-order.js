@@ -3,6 +3,8 @@
 export function flightOrder(gl) {
   const queue = [];
   let sprint = false;
+  let cadence = 1000 / 60,
+    previousTick;
   const stats = {
     blocked: 0,
     issued: 0,
@@ -27,15 +29,28 @@ export function flightOrder(gl) {
   return {
     stats,
     ready() {
+      const now = performance.now();
+      const period = now - previousTick;
+      previousTick = now;
+      // Use actual callbacks, including skipped draws. Reject pauses and
+      // long loads so one slow frame cannot inflate subsequent allowances.
+      if (period >= 4 && period <= 24) cadence += (period - cadence) * 0.25;
       if (queue.length === 0) return true;
       retire();
       // Space submissions when a slow GPU would receive two draws in
       // consecutive callbacks, then leave a long gap before the next pair.
       if (queue.length === 0) return true;
+      // The fence is sampled only once per callback. Waiting for the
+      // exact interval rounds a 17 ms target up to two 60 Hz ticks.
+      // Allow an early slot on a sprint, tapering to zero if the GPU
+      // falls behind. Never admit a third outstanding submission.
+      const credit = sprint
+        ? cadence * 0.8 * Math.min(1, Math.max(0, (118 - stats.age) / 54))
+        : 0;
       if (
         queue.length === 1 &&
         (sprint || stats.age < 60) &&
-        performance.now() - queue[0].time >= Math.min(76, 0.46 * stats.age)
+        now - queue[0].time + credit >= Math.min(76, 0.46 * stats.age)
       )
         return true;
       stats.blocked++;
