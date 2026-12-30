@@ -92,4 +92,4 @@ for (const p of peaks) {
 assert.equal(output.peaks, 128);
 output.passed = true;
 console.log(output);
-fs.writeFileSync("checks/v26/cells.json", JSON.stringify(output));
+fs.writeFileSync((process.env.QIANLI_CHECK_DIR || "checks/v26/") + "cells.json", JSON.stringify(output));

@@ -87,7 +87,7 @@ try {
   assert.equal(q.stats.issued, 4);
   assert.equal(q.stats.blocked, 3);
   fs.writeFileSync(
-    "checks/v26/flight.json",
+    (process.env.QIANLI_CHECK_DIR || "checks/v26/") + "flight.json",
     JSON.stringify({ passed: true, stats: q.stats }),
   );
 } finally {

@@ -5,7 +5,7 @@ import sharp from "sharp";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const base = "http://127.0.0.1:4190/",
-  root = "checks/v26/";
+  root = process.env.QIANLI_CHECK_DIR || "checks/v26/";
 const label = process.argv[2] || "after",
   ref = process.env.QIANLI_REFERENCE_BUNDLE;
 const dir = root + label + "-motion/";

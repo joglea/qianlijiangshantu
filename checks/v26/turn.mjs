@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import sharp from "sharp";
-const root = "checks/v26/",
+const root = process.env.QIANLI_CHECK_DIR || "checks/v26/",
   label = process.argv[2] || "after",
   ref = process.env.QIANLI_REFERENCE_BUNDLE;
 const out = { cases: [], passed: false, errors: [] };

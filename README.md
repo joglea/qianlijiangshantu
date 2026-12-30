@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十六版
+# 千里江山图 · 入画　第二十七版
 
 ## 运行网页
 
@@ -11,6 +11,45 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第二十七版　旋转、变焦与近景岩面
+
+[主场景](http://127.0.0.1:4188/)支持拖转、滚轮缩放和按 F 飞行。可直接查看 [M-0906 背坡](http://127.0.0.1:4188/?item=M-0906&angle=back)、[M-0803 背坡](http://127.0.0.1:4188/?item=M-0803&angle=back) 和 [M-0801 皴纹第四档](http://127.0.0.1:4188/forms.html?angle=brush&step=4#M-0801)。
+
+- 模型按需载入，在本地坐标建立空间索引，保留原来的高斯编号。近观时按母高斯缓存子高斯的位置、三轴、朝向和颜色，重访同一岩面时可直接复用。缓存有上限，超出后允许重新生成。
+- 主场景在取景跨度小于 340 的环绕视图、飞行拖转及滚轮观察中使用当前机位的深度顺序。独立山体页的透视观察也启用该路径。显示索引、子高斯与母体覆盖表一起交接。原画正面正交视图、远景和持续飞行保留 Spark 原有路径。无法从单幅原卷验证的侧背岩层和微观皴纹属于推演。
+- 主场景近距离观察时，支持浮点颜色附件的设备用相同的可见高斯预先统计深度与遮挡，减少低贡献区域的皴纹计算。高速飞行和原卷正面使用独立的单次绘制着色器。所有分辨率都按现有设备像素预算确定，拖动时不再额外缩小缓冲区。
+
+### 复验
+
+在完整工作区构建并通过 4190 端口提供生产预览。旧版的基线目录 `checks/v27/reference/` 存放第二十六版的 index.html 和 assets 文件夹，比较时使用同一批本地模型。验收图、静态包及本机数据不随代码上传。计时应独占显卡，避免同时运行截图与其他性能测试。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v27/'
+$env:QIANLI_REFERENCE_BUNDLE = 'checks/v27/reference'
+node checks/v27/orbit.mjs baseline
+$env:TIMING = '1'
+node checks/v27/orbit.mjs control-time
+Remove-Item Env:QIANLI_REFERENCE_BUNDLE
+node checks/v27/orbit.mjs final-time
+Remove-Item Env:TIMING
+node checks/v27/orbit.mjs final
+node checks/v27/summits.mjs
+node checks/v27/all-peaks.mjs
+node checks/v27/transition.mjs
+node checks/v26/dolly.mjs
+node checks/v26/turn.mjs release
+node checks/v26/motion.mjs release
+node checks/v20/flow.mjs
+node checks/v14/rapid.mjs isolated http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs isolated-falls http://127.0.0.1:4190/ --water --stress --falls
+node checks/v14/rapid.mjs retest http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs retest-falls http://127.0.0.1:4190/ --water --stress --falls
+node checks/v27/report.mjs isolated isolated-falls retest retest-falls
+node checks/v27/offline.mjs
+```
+
+[本机验收报告](./checks/v27/验收报告.html)包含三峰的同机位对照、逐山记录和高速飞行数据。同一机位的边缘比反映操作时的稳定性。放大后取景范围会变化，不能从这个比值推断任意倍率都同样锐利。极近绕山仍可能出现长帧。移动端以浏览器模拟尺寸测试。
 
 ## 第二十六版　山地反向高速飞行与第 13 档近观
 

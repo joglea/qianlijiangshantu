@@ -58,6 +58,6 @@ for (const peak of peaks) {
 assert(summary.approaches > 0);
 console.log(summary);
 fs.writeFileSync(
-  "checks/v26/dolly.json",
+  (process.env.QIANLI_CHECK_DIR || "checks/v26/") + "dolly.json",
   JSON.stringify({ passed: true, ...summary }),
 );
