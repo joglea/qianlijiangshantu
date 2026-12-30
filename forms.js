@@ -43,11 +43,17 @@ function mark(name) {
   for (const b of angles)
     b.setAttribute("aria-pressed", b.dataset.view === name);
 }
-function preset(direction) {
+function preset(direction, step = 0) {
   spin(false);
   face = direction;
   mark(direction);
   viewer?.setView(direction);
+  // Open a matched cabinet comparison with the same sequence as the + key.
+  const zoom =
+    direction === "brush" && Number.isInteger(step) && step > 0 && step <= 13
+      ? step
+      : 0;
+  for (let i = 0; i < zoom; i++) viewer?.zoom(0.8);
   const item = rows[index];
   const craft = item?.model?.craft;
   if (craft) {
@@ -61,6 +67,8 @@ function preset(direction) {
     };
     $("studyText").textContent = note[direction] || "";
     const url = new URL(location.href);
+    if (zoom) url.searchParams.set("step", String(zoom));
+    else url.searchParams.delete("step");
     if (direction === "oblique") url.searchParams.delete("angle");
     else url.searchParams.set("angle", direction);
     history.replaceState(null, "", url);
@@ -122,7 +130,7 @@ async function display() {
     viewer.setPigment(tone);
     await viewer.show(item);
     if (token !== current) return;
-    preset(face);
+    preset(face, Number(new URL(location.href).searchParams.get("step")));
     $("count").textContent =
       Number(canvas.dataset.count).toLocaleString("zh-CN") + " 个基础高斯";
     canvas.style.visibility = "visible";
