@@ -41,7 +41,8 @@ const b = await chromium.launch({
 });
 const output = [];
 try {
-  for (const id of ["0802", "0404", "0301"]) {
+  const ids = process.argv.slice(2);
+  for (const id of ids.length ? ids : ["0802", "0404", "0301"]) {
     const p = await b.newPage({
       viewport: { width: 860, height: 620 },
       reducedMotion: "reduce",

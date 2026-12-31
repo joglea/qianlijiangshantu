@@ -10,7 +10,7 @@ const b = await chromium.launch({
   ],
 });
 const [stage, ...ids] = process.argv.slice(2);
-const dir = "checks/v37/" + stage + "/";
+const dir = (process.env.QIANLI_CHECK_DIR || "checks/v37/") + stage + "/";
 fs.mkdirSync(dir, { recursive: true });
 const ref = process.env.QIANLI_REFERENCE_BUNDLE;
 const out = {};

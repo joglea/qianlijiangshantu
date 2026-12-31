@@ -562,6 +562,7 @@ export function makeRenderer(canvas) {
       !!s.objectKey &&
       !!s.objectId?.startsWith("V-");
     camera.userData.fixedWater = camera.userData.waterfall && !s.flight;
+    camera.userData.waterfallId = camera.userData.fixedWater ? s.objectId : null;
     coverage.setup(direct, s.span, state.fit, s.radius, s.mountain);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);

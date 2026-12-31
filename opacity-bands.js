@@ -1,5 +1,18 @@
 import * as T from "three";
 
+// Normalized rank cutoffs for the four optical channels. Densely
+// layered falls concentrate coverage in a smaller part of the draw.
+// Only the work split changes. The optical depth test stays identical.
+const defaultCuts = [0.55, 0.74, 0.87, 0.95];
+const waterfallCuts = {
+  "V-0302": [0.68, 0.82, 0.883, 0.945],
+  "V-0304": [0.68, 0.82, 0.883, 0.945],
+  "V-0401": [0.76, 0.855, 0.924, 0.958],
+  "V-0403": [0.33, 0.52, 0.71, 0.88],
+  "V-0801": [0.61, 0.78, 0.865, 0.91],
+  "V-0802": [0.74, 0.82, 0.86, 0.908],
+};
+
 // Prefix opacity over the actual sorted draw, including motion. The last
 // instances are in front. Never test a splat against its own depth band.
 export function opacityBands(
@@ -21,12 +34,13 @@ export function opacityBands(
   const probe = mat.clone(),
     solid = mat.clone(),
     fall = spring.clone();
+  const thresholds = { value: new T.Vector4() };
   const scale = { value: 0 },
     start = { value: 0 };
   probe.uniforms =
     solid.uniforms =
     fall.uniforms =
-      { ...mat.uniforms, bandScale: scale, bandStart: start };
+      { ...mat.uniforms, bandScale: scale, bandStart: start, thresholds };
   const before = spark.onBeforeRender;
   spark.onBeforeRender = function (...args) {
     before.apply(this, args);
@@ -35,7 +49,7 @@ export function opacityBands(
     if (this.material === probe) {
       // Drop the unmeasured prefix before instancing. Keep a guard
       // record for float32 rounding at the first optical threshold.
-      start.value = Math.max(0, Math.floor(total * 0.55) - 1);
+      start.value = Math.max(0, Math.floor(total * thresholds.value.x) - 1);
       this.geometry.instanceCount = total - start.value;
     }
   };
@@ -47,13 +61,13 @@ export function opacityBands(
   )
     throw Error("Unexpected Spark depth");
   probe.vertexShader =
-    "uniform highp int bandStart; uniform float bandScale; flat out float orderBand;\n" +
+    "uniform vec4 thresholds; uniform highp int bandStart; uniform float bandScale; flat out float orderBand;\n" +
     mat.vertexShader
       .replace(
         "ivec2 orderingCoord =",
         "orderBand=" +
           index +
-          "; if(orderBand<.55)return; ivec2 orderingCoord =",
+          "; if(orderBand<thresholds.x)return; ivec2 orderingCoord =",
       )
       .replaceAll("gl_InstanceID", "(gl_InstanceID+bandStart)");
   // Add -log(1-alpha) in RGBA8. Round each contribution DOWN so
@@ -61,12 +75,12 @@ export function opacityBands(
   // means transmission below 0.00037. The actual colour draw keeps
   // the original order, radii, animation and material on both sides.
   probe.fragmentShader = base
-    .replace(pigment, "flat in float orderBand;")
+    .replace(pigment, "uniform vec4 thresholds; flat in float orderBand;")
     .replace(
       marker,
       `
    float optical=-log(max(1.-rgba.a,.00001));
-   fragColor=(floor(optical*32.)/255.)*step(vec4(.55,.74,.87,.95),vec4(orderBand));
+   fragColor=(floor(optical*32.)/255.)*step(thresholds,vec4(orderBand));
    return;`,
     );
   probe.blending = T.CustomBlending;
@@ -99,12 +113,12 @@ export function opacityBands(
       depthWrite: true,
       depthTest: true,
       depthFunc: T.AlwaysDepth,
-      uniforms: { optical: { value: cover.texture } },
+      uniforms: { thresholds, optical: { value: cover.texture } },
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
-      fragmentShader: `uniform sampler2D optical;
+      fragmentShader: `uniform vec4 thresholds;uniform sampler2D optical;
     void main(){
       vec4 logDepth=texelFetch(optical,ivec2(gl_FragCoord.xy),0);
-      float cut=logDepth.a>.99? .95:logDepth.b>.99? .87:logDepth.g>.99? .74:logDepth.r>.99? .55:0.;
+      float cut=logDepth.a>.99?thresholds.w:logDepth.b>.99?thresholds.z:logDepth.g>.99?thresholds.y:logDepth.r>.99?thresholds.x:0.;
       gl_FragDepth=min(1.,1.0001-cut);
     }`,
     }),
@@ -123,6 +137,13 @@ export function opacityBands(
     renderer.setRenderTarget(target);
   }
   const draw = (scene, camera, mode = "orbit") => {
+    // Reset on every draw. Film scrubbing, free flight and static plates
+    // must never inherit the rank profile from a previous waterfall.
+    const cuts =
+      mode === "water" && mat.uniforms.movementGain.value > 0
+        ? waterfallCuts[camera.userData.waterfallId]
+        : null;
+    thresholds.value.fromArray(cuts ?? defaultCuts);
     const update = spark.autoUpdate,
       primary = spark.material,
       clear = renderer.autoClear;
