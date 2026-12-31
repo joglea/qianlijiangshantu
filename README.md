@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第三十二版
+# 千里江山图 · 入画　第三十三版
 
 ## 运行网页
 
@@ -11,6 +11,43 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第三十三版　背坡接缝、近景快转与并发渲染
+
+[打开网页](http://127.0.0.1:4188/) · [同机位对照](checks/v33/第三十三版网页验收.html) · [验收汇总](checks/v33/summary.json) · [性能记录](checks/v33/verified.json) · [静态网页包](千里江山图-第三十三版-静态网页.zip)
+
+- 沿用第三十二版的 `public` 数据。打包地形时，根据沿原卷观察方向的深度与折线变化，在浅色山脚补窄边，在较深的岩层交界补有厚度的三维高斯。正面登记数据不变，侧背坡属于推演。近处仍能看到少量岩层交界。
+- 镜头、动画时间、材质、模型和渲染目标均未变化时，重用 GPU 已合成的高斯颜色层。滚动、旋转、缩放、动态水流、载入新模型以及 WebGL 上下文恢复都会使它失效。未使用预渲染视频或二维精灵。
+- 近景同步模式复用 Spark 的高斯缓冲区，最多保留最近 16 组岩石细分数据，小屏最多 6 组。重访相同投影与物件时，仍按当前视角执行投影和深度排序。近景先以完整分辨率统计覆盖率、深度均值和方差。只有像素覆盖已满且深度均值接近观察目标时才写入远端深度界限，默认保留均值之后至少 2.6 个环绕半径，M-0906 的独立校验值为 1.15。两者同时保留至少 16 个标准差。设备不支持浮点颜色附件时使用原有绘制路径。
+- 旧版的 545 毫秒数据来自另一浏览器同时巡检多个瀑布的情况。固定并发测试改用第二个 Chromium 实例在 V-0802 连续截图，前台在 M-0801 快转。被选物件的动画一旦出现 GPU 积压，就将未完成的渲染限制在一次。并发的 GPU 占用会随任务重叠时间和显存压力变化。
+
+### 复测
+
+使用项目根目录、4190 端口和 Chromium。对照构建取自第三十二版，保留其 index.html 和 assets 到 `checks/v33/reference/`。基线图录为 `checks/v32/final/full.json`。各项计时单独运行，两个浏览器的并发测试由同一个脚本启动。
+
+```powershell
+$env:QIANLI_CHECK_DIR = "checks/v33/"
+$env:QIANLI_REFERENCE_BUNDLE = "checks/v33/reference"
+node checks/v33/bench.mjs base 0906 0803 0801
+$env:LOAD = "1"
+node checks/v33/bench.mjs start 0801
+Remove-Item Env:\QIANLI_REFERENCE_BUNDLE
+node checks/v33/bench.mjs pair1 0801
+node checks/v33/bench.mjs pair2 0801
+$env:LIVE_WATER = "1"
+node checks/v33/bench.mjs playing 0801
+Remove-Item Env:\LIVE_WATER
+Remove-Item Env:\LOAD
+node checks/v33/bench.mjs confirm 0906 0803 0801
+node checks/v33/queue.mjs
+node checks/v33/still.mjs
+node checks/v33/survey.mjs old review
+node checks/v33/seams.mjs review
+```
+
+在改动补坡之前用 `node checks/v33/identity.mjs` 构建材质分类版本，设置 `QIANLI_REFERENCE_BUNDLE=checks/v33/id` 后运行 `node checks/v33/survey.mjs masks` 保存遮罩，然后清除该变量。遮罩用于上面的 seams 测试。可选的 coord 和 gpu 分别用于定位重叠地层、读取支持该扩展的设备上的 GPU 计时。`node checks/v33/reference.mjs` 生成仅关闭远端深度剔除的校验构建。在该构建及正式版本运行 `checks/v31/pixels.mjs`，相同几何下分别采集 0906 和 0803，然后用 `checks/v33/pixels.mjs` 比较两个目录。
+
+全套验收沿用下文的 orbit、rapid、start、sweep、transition、peaks、dolly、pivot、clearance11、supports、summits、flow 和 check 测试，输出目录使用 `checks/v33/`，其中 check 单独写入 `checks/v33/ui/`。用本版目录运行 `checks/v30/summary.mjs` 和 `checks/v33/verify.mjs` 汇总。所有截图、构建和模型数据保留在本地。
 
 ## 第三十二版　山脚补色、背坡疏林和快转
 
