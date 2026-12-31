@@ -41,6 +41,7 @@ export function makeRenderer(canvas) {
   const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: true });
   let monitorOrbit = false,
     monitorFlight = false,
+    monitorSubject = false,
     sprint = false;
   const overviewLayer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const overviewCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 14000);
@@ -454,6 +455,7 @@ export function makeRenderer(canvas) {
     camera.userData.projectionOffset = offset;
     mat.uniforms.projectionOffset.value = offset;
     monitorFlight = !!s.flight && !s.objectKey;
+    monitorSubject = !!s.objectKey && !state.flat && !s.canonical;
     const fast = state.fastTravel || 0;
     const direct =
       !camera.isOrthographicCamera &&
@@ -628,7 +630,12 @@ export function makeRenderer(canvas) {
     // Do not composite the reversed surface while its order is still old.
     if (waitForOrder && (spark.sorting || spark.sortDirty)) return false;
     r.render(post, screen);
-    order.end(monitorFlight || monitorOrbit, sprint, monitorOrbit);
+    order.end(
+      monitorFlight || monitorOrbit || monitorSubject,
+      sprint,
+      monitorOrbit,
+      monitorSubject,
+    );
     if (band) {
       // Parallel orthographic cameras share the depth ordering.
       const sx = layer.width / innerWidth,

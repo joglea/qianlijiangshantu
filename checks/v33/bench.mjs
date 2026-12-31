@@ -140,10 +140,14 @@ try {
       console.log("background ready", Date.now());
       mark();
       for (let j = 0; j < 7; j++) {
-        await other.evaluate(async (j) => {
-          sampleWater(2 + j / 30, 15);
-          for (let k = 0; k < 4; k++) await new Promise(requestAnimationFrame);
-        }, j);
+        await other.evaluate(
+          async (j) => {
+            if (j !== null) sampleWater(2 + j / 30, 15);
+            for (let k = 0; k < 4; k++)
+              await new Promise(requestAnimationFrame);
+          },
+          process.env.LIVE_WATER === "1" ? null : j,
+        );
         await other.screenshot({ timeout: 20000 });
         console.log("capture", j, Date.now());
         timeline.push([j, Date.now()]);
@@ -260,6 +264,7 @@ try {
     console.log("rotated", Date.now());
     fs.writeFileSync(out + "/raw" + id + ".json", JSON.stringify(res));
     res.load = await work;
+    res.continuousWater = stress && process.env.LIVE_WATER === "1";
     if (other) await other.close();
     await page.close();
     assert.deepEqual(errors, []);

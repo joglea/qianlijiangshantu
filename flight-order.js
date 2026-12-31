@@ -3,7 +3,8 @@
 export function flightOrder(gl) {
   const queue = [];
   let sprint = false,
-    orbit = false;
+    orbit = false,
+    subject = false;
   let cadence = 1000 / 60,
     previousTick;
   const stats = {
@@ -47,6 +48,13 @@ export function flightOrder(gl) {
       // falls behind. Never admit a third outstanding submission.
       // In orbit the CPU computes the next exact rank list while the GPU
       // draws the previous one. Permit that overlap, never a third draw.
+      // A full scene rendered for a selected moving subject can fill
+      // the GPU queue even with an idle camera. Keep only one in
+      // flight once the measured completion time exceeds two ticks.
+      if (subject && stats.age > 34) {
+        stats.blocked++;
+        return false;
+      }
       if (orbit && queue.length === 1) return true;
       const credit = sprint
         ? cadence * 0.8 * Math.min(1, Math.max(0, (118 - stats.age) / 54))
@@ -60,7 +68,8 @@ export function flightOrder(gl) {
       stats.blocked++;
       return false;
     },
-    end(enabled, fast, local = false) {
+    end(enabled, fast, local = false, focus = false) {
+      subject = focus;
       orbit = local;
       sprint = fast;
       if (!enabled) return;
