@@ -42,7 +42,9 @@ export function shoulders(key, data, n) {
   const mid = 768 + Number(key.slice(-2)) * 384;
   const a = axis(step * 0.49),
     b = axis(step * 0.455),
-    c = axis(step * 1.38);
+    // Coarse samples cover more ground in X and Y. Their depth must
+    // stay bounded by the same physical bank as the close samples.
+    c = axis(step * (coarse ? 0.83 : 1.28));
   let j = 0;
   for (let k = 0; k < cells.length; k++) {
     const i = cells[k] - 1;
@@ -94,7 +96,7 @@ export function shoulders(key, data, n) {
     out[j + 15] = Math.round(34 + rib * 6);
     out[j + 12] = a + Math.round(rise * 7);
     out[j + 13] = b + Math.round(rise * 14);
-    out[j + 14] = c + Math.round(rise * 17);
+    out[j + 14] = c + Math.round(rise * (coarse ? 11 : 16));
     j += 16;
   }
   return out;
