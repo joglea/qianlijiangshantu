@@ -7,7 +7,8 @@ export function flightOrder(gl) {
     subject = false,
     steadyWater = false;
   let cadence = 1000 / 60,
-    previousTick;
+    previousTick,
+    presentUntil = 0;
   const stats = {
     blocked: 0,
     issued: 0,
@@ -38,8 +39,21 @@ export function flightOrder(gl) {
       // Use actual callbacks, including skipped draws. Reject pauses and
       // long loads so one slow frame cannot inflate subsequent allowances.
       if (period >= 4 && period <= 24) cadence += (period - cadence) * 0.25;
-      if (queue.length === 0) return true;
+      if (queue.length === 0) return now >= presentUntil;
       retire();
+      // Under GPU contention, let the compositor present a very late
+      // completed stationary waterfall before submitting another one.
+      // The animation samples elapsed time, never a decimated clock.
+      if (
+        steadyWater &&
+        !queue.length &&
+        stats.age > 4 * cadence &&
+        stats.age < 480
+      ) {
+        presentUntil = now + cadence * 0.65;
+        stats.blocked++;
+        return false;
+      }
       // Space submissions when a slow GPU would receive two draws in
       // consecutive callbacks, then leave a long gap before the next pair.
       if (queue.length === 0) return true;
@@ -90,6 +104,8 @@ export function flightOrder(gl) {
       if (sync) {
         queue.push({ sync, time: performance.now() });
         stats.issued++;
+        // Expose the fence to the driver while CPU work is in progress.
+        if (orbit || steady) gl.flush?.();
       }
     },
   };
