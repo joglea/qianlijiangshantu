@@ -154,6 +154,8 @@ export function animate(spark, mat, clock) {
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;
    uint materialId=actor&65535u;
+   bool ridgeInk=materialId>=64384u && materialId<64512u;
+   if(ridgeInk)materialId-=384u;
    bool impact=materialId>=${effectStart}u && materialId<${effectStart + stride * landings.length}u;
    if(impact){
      if(movementGain<.001 || isOrthographic || -viewCenter.z>1000. || viewCenter.z>5.) return;
@@ -180,6 +182,16 @@ export function animate(spark, mat, clock) {
      bool surface=blockId<128;
      materialId=surface ? 65534u : (blockId<256 ? 65531u : 65532u);
      if(!infer16 && (actor&2097152u)!=0u)return;
+     if(ridgeInk && reverseGain>.001 && rgba.g<.29){
+       // The crest is a continuous row of dark dabs. Recover the
+       // underlying mineral colour between shorter ink accents, keeping
+       // all three radii and the opacity of the original brush intact.
+       vec3 t=originalWP;
+       float fold=sin(dot(t,vec3(.29,.143,-.12)))+.54*cos(.64*t.y+.29*t.z);
+       float ink=smoothstep(-1.23,-.18,fold);
+       vec3 rock=clamp((rgba.rgb-vec3(9.,7.,3.)/255.)/.32,0.,.84);
+       rgba.rgb=mix(rgba.rgb,rock,.42+.53*ink);
+     }
      if(!sourceFace && infer16 && reverseGain>.001 && viewCenter.z<0.) {
        vec3 offset=applyStrata(blockId%128,originalWP,rgba,surface);
        viewCenter+=mat3(viewMatrix)*offset;
@@ -317,6 +329,11 @@ export function animate(spark, mat, clock) {
         limits.add(support[0]);
         limits.add(support[1]);
       }
+      const rim = node.userData.rim;
+      if (rim) {
+        limits.add(rim[0]);
+        limits.add(rim[1]);
+      }
       const front = node.userData.frontCount || 0;
       if (front && front < count) limits.add(front);
       if (node.userData.rockStart) limits.add(node.userData.rockStart);
@@ -347,6 +364,7 @@ export function animate(spark, mat, clock) {
               : vapor
                 ? 65533
                 : 0;
+        if (rim && lo >= rim[0] && lo < rim[1]) id += 384;
         let source = lo + offset;
         for (const [a, b, n, parent] of spans || [])
           if (lo + offset >= a && lo + offset < b) {

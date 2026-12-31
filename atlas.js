@@ -131,6 +131,17 @@ export async function read(key, x, range = null, indexed = false) {
       treeCount: back.trees,
     });
   }
+  if (/^(peak|arc|ridge)\d+$/.test(key) && (!range || range.crest)) {
+    // brushwork.py places the ridge stroke directly before the shrubs.
+    // The survey ridge uses every fourth stroke and eight shrub bands.
+    const { craft } = peaks[key.slice(-4)];
+    const coarse = key.startsWith("ridge");
+    const end =
+      (mesh.userData.grove ?? n) - (coarse ? craft.clumps * 8 : craft.plants);
+    const start = end - (coarse ? Math.ceil(craft.rim / 4) : craft.rim);
+    if (start < 0 || end > n) throw Error("Bad ridge ink span " + key);
+    mesh.userData.rim = [start, end];
+  }
   if (key.startsWith("peak"))
     mesh.userData.frontCount = Math.max(
       0,

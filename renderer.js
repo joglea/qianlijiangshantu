@@ -253,13 +253,20 @@ export function makeRenderer(canvas) {
       vec3 swatch=textureLod(mineral,coord,0.).rgb;
       float lum=dot(rgba.rgb,vec3(.25,.61,.14));
       float value=clamp(.96+1.28*(lum-.37)+.097*ridge+.066*vein+.038*ledges,.54,1.29);
-      vec3 wash=swatch*value;
+      // Separate azurite hollows and malachite ribs on the shared bed.
+      // Adjacent models use the same world coordinates along their join.
+      float veinBand=sin(.039*wp.x-.072*wp.z+.041*wp.y+1.21*ridge+.34*ledges);
+      float depthBand=smoothstep(-.28,.85,veinBand-.22*vein+.47*ridge);
+      vec3 bedColour=mix(vec3(.44,.432,.261),vec3(.263,.458,.363),
+                         smoothstep(-.81,.43,ledges+.52*vein));
+      bedColour=mix(bedColour,vec3(.141,.291,.392),depthBand*(.28+.67*high));
+      vec3 wash=mix(swatch,bedColour,.54)*value;
       float edge=banks*smoothstep(9.,52.,wp.y);
       // Buried ochre silk can appear on the cut of an inferred slope.
       // Use a stable world-space mineral stain, retaining the ink lines.
       float bare=smoothstep(.035,.137,rgba.r-rgba.g)*smoothstep(.25,.47,lum);
       float bed=smoothstep(-235.,-55.,wp.z+ridge*22.);
-      float amount=actor==1u ? bare*(.05+.56*bed) : .66;
+      float amount=actor==1u ? bare*(.05+.56*bed) : .72;
       rgba.rgb=mix(rgba.rgb,wash,amount*edge);
    }
    float rock=(sourceFace || actor==1u)?0.:away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
@@ -308,12 +315,14 @@ export function makeRenderer(canvas) {
         float rim=sin(.033*wp.x+.061*wp.z+.093*wp.y+1.16*fold+.37*rib+.06*flake);
         float fracture=exp(-12.*rim*rim)*smoothstep(-.32,.36,rib+.4*vein);
         float v=.37+.21*ridge+.153*rib+.077*bed+.056*flake+.24*fold;
-        vec3 hue=mix(vec3(.49,.422,.249),vec3(.207,.365,.347),clamp(v,.02,.98));
+        vec3 hue=mix(vec3(.511,.421,.238),vec3(.273,.438,.327),smoothstep(-.02,.57,v));
+        hue=mix(hue,vec3(.149,.317,.432),smoothstep(.49,.99,v+.22*high));
         float luma=dot(rgba.rgb,vec3(.25,.6,.15));
         float shade=clamp(1.+.073*vein+.06*bed+.04*flake+.69*(luma-.37)+.098*fold-.19*fracture,.66,1.31);
         float silhouette=smoothstep(.13,.23,luma);
         if(actor!=65534u)silhouette=max(.83,silhouette);
-        rgba.rgb=mix(rgba.rgb,hue*shade,g*silhouette*.802);
+        // Broaden the transition on both sides of a hidden join.
+        rgba.rgb=mix(rgba.rgb,hue*shade,sqrt(g)*silhouette*.81);
       }
    }
    if(refined){

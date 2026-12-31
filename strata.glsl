@@ -60,6 +60,13 @@ vec3 stainRidge(int layer,vec3 base,vec4 swatch,float u,float t,float run,
   vec3 accent=base+(base-vec3(l))*(vec3(.27,.21,.29)+.47*narrow);
   float shade=clamp(1.+1.51*(l-.39)+.15*pocket+.078*wobble,.53,1.32);
   vec3 bodyColour=mix(accent,pigment*shade,(.39+.19*abs(spur))*(1.-.6*narrow));
+  // Broken azurite margins run along the folded pigment field. The
+  // paired dry edge and undercut remain attached to the same splats.
+  float edge=lift+.26*flute+.17*spur+.20*wobble;
+  float broken=smoothstep(-.45,.52,flute-.41*side+.31*spur);
+  float dark=1.-smoothstep(.045,.19,abs(edge+.11));
+  float chalk=1.-smoothstep(.02,.21,abs(edge-.14));
+  bodyColour*=1.+(.13*chalk-.24*dark)*broken+.044*flute;
   return mix(base,clamp(bodyColour,0.,1.),gain*body);
 }
 vec3 applyStrata(int layer, vec3 p, inout vec4 rgba, bool surface) {
