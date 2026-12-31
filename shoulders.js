@@ -78,7 +78,7 @@ export function shoulders(key, data, n) {
       0.97 +
       0.11 * rib +
       0.09 * fleck +
-      rise * (0.15 * grain + 0.08 * fleck) +
+      rise * (0.078 * grain + 0.019 * fleck) +
       0.0008 * (data[i + n] - 112);
     out[j] = Math.round((89 + 17 * fold) * light);
     out[j + 1] = Math.round((112 + 6 * fold) * light);
@@ -100,13 +100,15 @@ export function shoulders(key, data, n) {
     j += 16;
     // The reverse wall can be several sample steps from its registered
     // face. Lay a second course low inside the exposed wedge.
-    if (!coarse && d > 8.5 && y > 31) {
-      const inside = 4.5 + 0.33 * fold + 0.32 * fleck;
+    // Catch the intermediate slopes as well as deep shelves. Stagger
+    // the inner course to break repeated diagonal gaps along the ridge.
+    if (!coarse && d > 6.5 && y > 31) {
+      const inside = 3.04 + 0.48 * fold + 0.43 * fleck;
       out.copyWithin(j, j - 16, j);
       xyz[j / 2 + 3] = DataUtils.toHalfFloat(y - 100 - sin * inside);
       xyz[j / 2 + 4] = DataUtils.toHalfFloat(z - cos * inside);
       out[j + 12] = a + 6;
-      out[j + 13] = b + 10;
+      out[j + 13] = b + 11;
       out[j + 14] = c + 4;
       j += 16;
     }

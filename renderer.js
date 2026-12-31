@@ -356,14 +356,20 @@ export function makeRenderer(canvas) {
       float pigment=.99+.071*wall+.046*ledge+.057*chipInk;
       float ground=(1.-smoothstep(48.,93.,wp.y+12.*valley))*(1.-smoothstep(80.,173.,wp.z));
       float value=dot(rgba.rgb,vec3(.23,.63,.14));
-      pigment=clamp(pigment+.68*(value-.37),.48,1.28);
-      tint=mix(tint,vec3(.312,.423,.34),.36+.26*ground);
+      pigment=clamp(pigment+(supplement ? .11 : .318)*(value-.37),.48,1.28);
+      tint=mix(tint,vec3(.312,.423,.34),.41+.22*ground);
       float veinPressure=smoothstep(.03,.16,rgba.r-rgba.g);
       tint+=vec3(-.012,.02,.024)*veinPressure;
-      ground*=.84+.16*veinPressure;
-      rgba.rgb+=vec3(-.049,.01,.023)*veinPressure;
-      float mixGround=supplement ? 0.13+(0.62-0.13)*ground : 0.31*ground;
+      ground*=.88+.12*veinPressure;
+      rgba.rgb+=vec3(-.062,.018,.028)*veinPressure;
+      float mixGround=supplement ? 0.41+(0.86-0.41)*ground : 0.59*ground;
       rgba.rgb=mix(rgba.rgb,tint*pigment,banks*mixGround*smoothstep(2.,12.,wp.y));
+   }
+   // Temper only the warmest exposed edges on the measured terrain.
+   // No changes to the orthographic plate or the registered peak faces.
+   if(banks>.001 && actor==1u && wp.y>9.){
+      float edge=smoothstep(.084,.145,rgba.r-rgba.g)*smoothstep(9.,21.,wp.y);
+      rgba.rgb+=vec3(-.022,.005,.012)*banks*edge;
    }
    // Refine the projected footprint of individual small-object splats
    // only when their minor axis already spans several display pixels.
