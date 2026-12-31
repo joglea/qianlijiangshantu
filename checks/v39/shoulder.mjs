@@ -16,6 +16,12 @@ await build({
         if (id.endsWith("/opacity-bands.js")) {
           const mark = "thresholds.value.fromArray(cuts ?? defaultCuts);";
           assert(source.includes(mark));
+          const split = 'mode === "orbit" && camera.userData.layeredRidge) {';
+          assert(source.includes(split));
+          source = source.replace(
+            split,
+            'mode === "orbit" && camera.userData.layeredRidge && !window.unified) {window.testSlices=(window.testSlices||0)+1;',
+          );
           return source.replace(
             mark,
             mark +
@@ -102,8 +108,9 @@ try {
           };
           const images = [],
             counts = [];
-          for (const flag of [true, false]) {
-            window.nativeOrder = flag;
+          for (const mode of ["plain", "split", "single"]) {
+            window.nativeOrder = mode === "plain";
+            window.unified = mode === "single";
             await render(t + 0.13);
             await render(t);
             counts.push(review().orbitOrder.count);
@@ -118,6 +125,12 @@ try {
         },
         t,
       );
+      const segments = await p.evaluate(() => {
+        const n = window.testSlices;
+        window.testSlices = 0;
+        return n;
+      });
+      assert(segments > 0);
       const hitsBefore = await p.evaluate(() => {
         const n = window.measuredRidge;
         window.measuredRidge = 0;
@@ -126,12 +139,17 @@ try {
       assert(hitsBefore > 0, "Expected active back-of-ridge profile");
       assert.deepEqual(counts[0], counts[1]);
       assert(counts[0] > 0);
-      const [a, b] = await Promise.all(
+      assert.deepEqual(counts[1], counts[2]);
+      const [a, b, single] = await Promise.all(
         images.map((src) =>
           sharp(Buffer.from(src.split(",")[1], "base64"))
             .raw()
             .toBuffer(),
         ),
+      );
+      assert(
+        b.equals(single),
+        "Split draw differs from single draw at step " + step,
       );
       let total = 0,
         max = 0;
@@ -145,6 +163,7 @@ try {
         id,
         t,
         hits,
+        segments,
         transfers,
         counts: counts[0],
         mae: total / a.length,

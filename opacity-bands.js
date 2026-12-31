@@ -44,6 +44,7 @@ export function opacityBands(
     solid.uniforms =
     fall.uniforms =
       { ...mat.uniforms, bandScale: scale, bandStart: start, thresholds };
+  let section = 0;
   const before = spark.onBeforeRender;
   spark.onBeforeRender = function (...args) {
     before.apply(this, args);
@@ -54,6 +55,12 @@ export function opacityBands(
       // record for float32 rounding at the first optical threshold.
       start.value = Math.max(0, Math.floor(total * thresholds.value.x) - 1);
       this.geometry.instanceCount = total - start.value;
+    } else if (this.material === solid) {
+      const far = Math.floor(total * 0.56);
+      const middle = Math.floor(total * 0.86);
+      start.value = section === 3 ? middle : section === 2 ? far : 0;
+      this.geometry.instanceCount =
+        (section === 1 ? far : section === 2 ? middle : total) - start.value;
     }
   };
   const index = "(float(gl_InstanceID)+.5)*bandScale";
@@ -109,6 +116,10 @@ export function opacityBands(
   const flight = solid.clone();
   flight.uniforms = solid.uniforms;
   flight.fragmentShader = base;
+  // Keep global order and the same depth on both sides of the split.
+  solid.vertexShader =
+    "uniform highp int bandStart;\n" +
+    solid.vertexShader.replaceAll("gl_InstanceID", "(gl_InstanceID+bandStart)");
   const seed = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
@@ -168,8 +179,17 @@ export function opacityBands(
       renderer.autoClear = false;
       spark.material =
         mode === "flight" ? flight : mode === "water" ? fall : solid;
+      if (mode === "orbit" && camera.userData.layeredRidge) {
+        // The near ranks cover more pixels than the far ranks. Leave two
+        // submission boundaries so an animated view can share the driver.
+        for (section = 1; section <= 2; section++) {
+          renderer.render(scene, camera);
+          renderer.getContext().flush();
+        }
+      }
       renderer.render(scene, camera);
     } finally {
+      section = 0;
       spark.material = primary;
       spark.autoUpdate = update;
       renderer.autoClear = clear;
