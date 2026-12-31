@@ -1,3 +1,4 @@
+import { probeHistory } from "./probe-history.js";
 import * as T from "three";
 import cliff from "./cliff-ink.glsl?raw";
 import pigment from "./pigment.glsl?raw";
@@ -111,8 +112,26 @@ export function stonePass(renderer, spark, layer) {
     minFilter: T.NearestFilter,
     magFilter: T.NearestFilter,
   });
+  const history = probeHistory(
+    cover,
+    (globalThis.innerWidth < 700 ? 0 : 128) * 1024 * 1024,
+  );
+  renderer.domElement.addEventListener("webglcontextrestored", history.clear);
   const mask = primary.clone();
-  mask.uniforms = mat.uniforms;
+  // The first two moments saturate at two radii. For M-0906 only,
+  // keep a further 0.7 radii of overlap in the occlusion probe.
+  // Keep all depths in the colour pass and in every other mountain.
+  const useShell = { value: false };
+  const nearPlane = "if (viewCenter.z >= 0.0) {";
+  if (!mask.vertexShader.includes(nearPlane))
+    throw Error("Unexpected Spark projection");
+  mask.vertexShader =
+    "uniform bool useShell;\n" +
+    mask.vertexShader.replace(
+      nearPlane,
+      "if(useShell && -viewCenter.z>distVeil*2.7)return; " + nearPlane,
+    );
+  mask.uniforms = { ...mat.uniforms, useShell };
   mask.blending = T.CustomBlending;
   mask.blendSrc = T.OneFactor;
   mask.blendDst = T.OneMinusSrcAlphaFactor;
@@ -166,6 +185,7 @@ export function stonePass(renderer, spark, layer) {
     ready: loaded,
     setup(on, span, fit, radius, mountain) {
       inkLoad.value = pressure[mountain] ?? 0;
+      useShell.value = mountain === "peak0906";
       clearance.value = mountain === "peak0906" ? 1.15 : 2.6;
       const depth =
         on &&
@@ -184,18 +204,29 @@ export function stonePass(renderer, spark, layer) {
     render(scene, camera) {
       const update = spark.autoUpdate;
       if (occlusion.value.x > 0) {
-        cover.setSize(layer.width, layer.height);
-        spark.material = mask;
-        renderer.setRenderTarget(cover);
-        try {
-          renderer.render(scene, camera);
-        } finally {
-          spark.material = primary;
-          renderer.setRenderTarget(layer);
-        }
-        zBuffer.value = cover.texture;
-        spark.autoUpdate = false;
-      }
+        const { target, hit } = history.select(
+          scene,
+          camera,
+          primary.uniforms,
+          layer.width,
+          layer.height,
+          useShell.value,
+          occlusion.value.y,
+        );
+        if (!hit) {
+          spark.material = mask;
+          renderer.setRenderTarget(target);
+          try {
+            renderer.render(scene, camera);
+          } finally {
+            spark.material = primary;
+            renderer.setRenderTarget(layer);
+          }
+          spark.autoUpdate = false;
+        } else
+          spark.orbitOrder.probeHits = (spark.orbitOrder.probeHits || 0) + 1;
+        zBuffer.value = target.texture;
+      } else history.clear();
       if (enabled) spark.material = mat;
       else if (camera.userData.waterfall) spark.material = spring;
       const clear = renderer.autoClear;

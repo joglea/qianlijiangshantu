@@ -53,14 +53,33 @@ function relief(x, y, z) {
       clamp(0.59 + 0.57 * wall, 0, 1)
   );
 }
+// Reuse candidate storage in each worker (and the orbit renderer).
+// Only the final spans leave partition. Preserve traversal order and
+// Float64 depth comparisons even at the boundary of a depth bin.
+let scratch;
+function candidatesFor(limit) {
+  if (!scratch || scratch[0].address.length < limit) {
+    scratch = Array.from({ length: 16 }, () => ({
+      used: 0,
+      address: new Uint32Array(limit),
+      source: new Uint16Array(limit),
+      tier: new Uint8Array(limit),
+      bin: new Uint8Array(limit),
+      depth: new Float64Array(limit),
+    }));
+  } else for (const band of scratch) band.used = 0;
+  return scratch;
+}
 export function partition(sources, view, destination = null) {
   const { eye, right, up, back, tan, aspect, pixels, budget } = view;
   // Rank by projected coverage, with a margin around all four edges.
   // A bounded list at each scale avoids sorting millions of centres.
-  const bands = Array.from({ length: 16 }, () => []);
+  const limit = Math.ceil(budget / 6),
+    bands = candidatesFor(limit);
   const depthMap = new Float32Array(16 * 12).fill(Infinity);
   let nearest = Infinity;
-  for (const src of sources) {
+  for (let source = 0; source < sources.length; source++) {
+    const src = sources[source];
     const { bytes, origin } = src;
     const half = (src.half ||= new Uint16Array(
       bytes.buffer,
@@ -132,8 +151,14 @@ export function partition(sources, view, destination = null) {
         if (bytes[j + 3] > 120 && r < 1.15)
           depthMap[bin] = Math.min(depthMap[bin], depth);
         const band = clamp(Math.floor(2.25 * Math.log2(weight)), 0, 15);
-        if (bands[band].length >= budget / 6) continue;
-        bands[band].push({ src, j, size, depth, bin });
+        const entries = bands[band];
+        if (entries.used >= limit) continue;
+        const slot = entries.used++;
+        entries.source[slot] = source;
+        entries.address[slot] = j;
+        entries.tier[slot] = size > 18 ? 2 : size > 7 ? 1 : 0;
+        entries.depth[slot] = depth;
+        entries.bin[slot] = bin;
         nearest = Math.min(nearest, depth);
       }
     }
@@ -153,18 +178,25 @@ export function partition(sources, view, destination = null) {
   const groups = new Map();
   const tiers = [0, 0, 0];
   let planned = 0;
-  for (const band of bands.reverse()) {
-    for (const { src, j, size, bin, depth } of band) {
+  choose: for (let i = 15; i >= 0; i--) {
+    const band = bands[i];
+    for (let k = 0; k < band.used; k++) {
+      const depth = band.depth[k],
+        bin = band.bin[k];
       if (depth > depthMap[bin] + Math.min(18, 6 + 0.05 * depth)) continue;
-      const tier = size > 18 ? 2 : size > 7 ? 1 : 0;
+      const tier = band.tier[k],
+        src = sources[band.source[k]],
+        j = band.address[k];
       const n = [8, 20, 44][tier];
       if (planned + n > budget) continue;
       const front = j / 16 < src.front;
       const id = src.name + (front ? "-face" : "-rock");
       if (!groups.has(id)) groups.set(id, { src, front, list: [] });
-      groups.get(id).list.push([j, tier]);
+      groups.get(id).list.push(j, tier);
       planned += n;
       tiers[tier]++;
+      // The smallest complete group contains eight children.
+      if (planned + 8 > budget) break choose;
     }
   }
   const spans = [];
@@ -175,7 +207,9 @@ export function partition(sources, view, destination = null) {
     // On an inferred face only, carry the painted split through the
     // ellipsoids themselves. Its direction is fixed in the parent frame.
     const pressureHere = front ? 0 : pressure[src.name] || 0;
-    for (const [j, tier] of list) {
+    for (let entry = 0; entry < list.length; entry += 2) {
+      const j = list[entry],
+        tier = list[entry + 1];
       ids.push(j / 16);
       // Cache intrinsic child centres and pigment, never the quantised
       // position in a previous camera's floating origin.
@@ -189,12 +223,23 @@ export function partition(sources, view, destination = null) {
           paint.length === amount * 16 ? paint : paint.subarray(0, amount * 16),
           next * 16,
         );
-        for (let i = 0; i < amount; i++, next++) {
-          const t = next * 8 + 2;
-          pos[t] = h(centres[3 * i] - anchor[0]);
-          pos[t + 1] = h(centres[3 * i + 1] - anchor[1]);
-          pos[t + 2] = h(centres[3 * i + 2] - anchor[2]);
-        }
+        // A cached paint block already includes all three half-float
+        // centres in its original local frame. Rebase only across anchors.
+        const previous = saved.anchor;
+        if (
+          previous &&
+          previous[0] === anchor[0] &&
+          previous[1] === anchor[1] &&
+          previous[2] === anchor[2]
+        )
+          next += amount;
+        else
+          for (let i = 0; i < amount; i++, next++) {
+            const t = next * 8 + 2;
+            pos[t] = h(centres[3 * i] - anchor[0]);
+            pos[t + 1] = h(centres[3 * i + 1] - anchor[1]);
+            pos[t + 2] = h(centres[3 * i + 2] - anchor[2]);
+          }
         if (saved.prepared) {
           forecast += amount;
           saved.prepared = false;
@@ -313,6 +358,7 @@ export function partition(sources, view, destination = null) {
       if (cache) {
         if (cache.size >= 8192) cache.delete(cache.keys().next().value);
         cache.set(j, {
+          anchor,
           tier,
           centres,
           paint: out.slice(start * 16, next * 16),

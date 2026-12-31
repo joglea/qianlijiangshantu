@@ -1,3 +1,4 @@
+import { orbitRanks } from "./orbit-ranks.js";
 import { gpuRanks } from "./gpu-ranks.js";
 import * as T from "three";
 // The accumulator uses world-space centres. All survey nodes are translated,
@@ -18,6 +19,9 @@ export function viewOrder(spark) {
     pose = new T.Matrix4(),
     projection = new T.Matrix4();
   const bin = new Uint32Array(levels);
+  const recent = orbitRanks(
+    (globalThis.innerWidth < 700 ? 6 : 36) * 1024 * 1024,
+  );
   let enabled = false;
   function sort(cam, display) {
     if (!display.numSplats || !display.extSplats) return false;
@@ -58,84 +62,92 @@ export function viewOrder(spark) {
       .sort((a, b) =>
         a.node.name < b.node.name ? -1 : a.node.name > b.node.name ? 1 : 0,
       );
-    if (cam.userData?.terrainOrbit) view.hidden = hiddenRanges(batches, view);
-    for (const { node, base, count } of batches) {
-      const src = node.packedSplats?.packedArray;
-      if (
-        !src?.byteLength ||
-        !node.quaternion.equals(identity) ||
-        !node.scale.equals(unit)
-      )
-        return false;
-      const h = new Uint16Array(src.buffer, src.byteOffset, count * 8);
-      const ox = node.position.x - e[12],
-        oy = node.position.y - e[13],
-        oz = node.position.z - e[14];
-      // Includes motion of water and spray. Reuse the vertex shader's
-      // conservative margin of 13 along each camera axis for impact ranges.
-      const bound = node.userData.cascades ? 23 : 2;
-      const grid = node.userData.buckets;
-      if (grid) {
-        const addresses = grid.ids,
-          xyz = grid.xyz;
-        const z0 = -ox * e[8] - oy * e[9] - oz * e[10],
-          a = -e[8],
-          b = -e[9],
-          c = -e[10];
-        let next = used;
-        const indices = ids,
-          depthKeys = keys;
-        const append = (start, end) => {
-          for (let i = start; i < end; i++) {
-            const id = addresses[i],
-              j = i * 3;
-            const depth = z0 + a * xyz[j] + b * xyz[j + 1] + c * xyz[j + 2];
+    const key = recent.key(batches, cam, spark.clipXY);
+    const hit = recent.get(key, batches);
+    if (hit) {
+      used = hit.list.length;
+      stats.rankHits = (stats.rankHits || 0) + 1;
+    } else {
+      if (cam.userData?.terrainOrbit) view.hidden = hiddenRanges(batches, view);
+      for (const { node, base, count } of batches) {
+        const src = node.packedSplats?.packedArray;
+        if (
+          !src?.byteLength ||
+          !node.quaternion.equals(identity) ||
+          !node.scale.equals(unit)
+        )
+          return false;
+        const h = new Uint16Array(src.buffer, src.byteOffset, count * 8);
+        const ox = node.position.x - e[12],
+          oy = node.position.y - e[13],
+          oz = node.position.z - e[14];
+        // Includes motion of water and spray. Reuse the vertex shader's
+        // conservative margin of 13 along each camera axis for impact ranges.
+        const bound = node.userData.cascades ? 23 : 2;
+        const grid = node.userData.buckets;
+        if (grid) {
+          const addresses = grid.ids,
+            xyz = grid.xyz;
+          const z0 = -ox * e[8] - oy * e[9] - oz * e[10],
+            a = -e[8],
+            b = -e[9],
+            c = -e[10];
+          let next = used;
+          const indices = ids,
+            depthKeys = keys;
+          const append = (start, end) => {
+            for (let i = start; i < end; i++) {
+              const id = addresses[i],
+                j = i * 3;
+              const depth = z0 + a * xyz[j] + b * xyz[j + 1] + c * xyz[j + 2];
+              const k =
+                depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
+              depthKeys[next] = k;
+              indices[next++] = base + id;
+              bin[k]++;
+            }
+          };
+          visibleBins(grid, node.position.toArray(), view, bound, append);
+          used = next;
+          for (let id = addresses.length; id < count; id++) {
+            const j = id * 8 + 2;
+            const depth =
+              z0 + a * half[h[j]] + b * half[h[j + 1]] + c * half[h[j + 2]];
             const k = depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
-            depthKeys[next] = k;
-            indices[next++] = base + id;
+            keys[used] = k;
+            ids[used++] = base + id;
             bin[k]++;
           }
-        };
-        visibleBins(grid, node.position.toArray(), view, bound, append);
-        used = next;
-        for (let id = addresses.length; id < count; id++) {
-          const j = id * 8 + 2;
-          const depth =
-            z0 + a * half[h[j]] + b * half[h[j + 1]] + c * half[h[j + 2]];
-          const k = depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
+          continue;
+        }
+        const padx = bound * (1 + kx),
+          pady = bound * (1 + ky);
+        for (let i = 0, j = 2; i < count; i++, j += 8) {
+          const x = ox + half[h[j]],
+            y = oy + half[h[j + 1]],
+            z = oz + half[h[j + 2]];
+          const depth = -(x * e[8] + y * e[9] + z * e[10]);
+          if (
+            depth < -bound ||
+            Math.abs(x * e[0] + y * e[1] + z * e[2]) > kx * depth + padx ||
+            Math.abs(x * e[4] + y * e[5] + z * e[6]) > ky * depth + pady
+          )
+            continue;
+          const k = Math.max(
+            0,
+            Math.min(levels - 1, ((depth * levels) / (depth + focus)) | 0),
+          );
           keys[used] = k;
-          ids[used++] = base + id;
+          ids[used++] = base + i;
           bin[k]++;
         }
-        continue;
       }
-      const padx = bound * (1 + kx),
-        pady = bound * (1 + ky);
-      for (let i = 0, j = 2; i < count; i++, j += 8) {
-        const x = ox + half[h[j]],
-          y = oy + half[h[j + 1]],
-          z = oz + half[h[j + 2]];
-        const depth = -(x * e[8] + y * e[9] + z * e[10]);
-        if (
-          depth < -bound ||
-          Math.abs(x * e[0] + y * e[1] + z * e[2]) > kx * depth + padx ||
-          Math.abs(x * e[4] + y * e[5] + z * e[6]) > ky * depth + pady
-        )
-          continue;
-        const k = Math.max(
-          0,
-          Math.min(levels - 1, ((depth * levels) / (depth + focus)) | 0),
-        );
-        keys[used] = k;
-        ids[used++] = base + i;
-        bin[k]++;
+      let n = 0;
+      for (let k = levels - 1; k >= 0; k--) {
+        const count = bin[k];
+        bin[k] = n;
+        n += count;
       }
-    }
-    let n = 0;
-    for (let k = levels - 1; k >= 0; k--) {
-      const count = bin[k];
-      bin[k] = n;
-      n += count;
     }
     if (tex !== spark.orderingTexture || !tex || used > tex.image.data.length) {
       const rows = Math.ceil(Math.max(1, used) / 131072) * 8;
@@ -149,7 +161,17 @@ export function viewOrder(spark) {
       tex.internalFormat = "RGBA32UI";
     }
     const data = tex.image.data;
-    for (let i = 0; i < used; i++) data[bin[keys[i]]++] = ids[i];
+    if (hit) {
+      if (!hit.delta) data.set(hit.list);
+      else
+        for (let i = 0; i < used; i++) {
+          const address = hit.list[i];
+          data[i] = address + hit.delta[address >>> 11];
+        }
+    } else {
+      for (let i = 0; i < used; i++) data[bin[keys[i]]++] = ids[i];
+      recent.save(key, data, used, batches);
+    }
     tex.needsUpdate = true;
     mapping = display.mappingVersion;
     pose.copy(cam.matrixWorld);
@@ -214,6 +236,7 @@ export function viewOrder(spark) {
         // A culled list cannot be reused by an unrelated overview camera.
         spark.sortedDir.set(0, 0, 0);
         mapping = -1;
+        recent.clear();
         keys = ids = null;
         size = 0;
         tex = null;
