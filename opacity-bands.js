@@ -45,8 +45,8 @@ export function opacityBands(
       "orderBand=" + index + "; if(orderBand<.55)return; ivec2 orderingCoord =",
     );
   // Add -log(1-alpha) in RGBA8. Round each contribution DOWN so
-  // quantisation cannot exaggerate coverage. 253 / 25 optical depths
-  // means transmission below 0.000041. The actual colour draw keeps
+  // quantisation cannot exaggerate coverage. 253 / 32 optical depths
+  // means transmission below 0.00037. The actual colour draw keeps
   // the original order, radii, animation and material on both sides.
   probe.fragmentShader = base
     .replace(pigment, "flat in float orderBand;")
@@ -54,7 +54,7 @@ export function opacityBands(
       marker,
       `
    float optical=-log(max(1.-rgba.a,.00001));
-   fragColor=(floor(optical*25.)/255.)*step(vec4(.55,.74,.87,.95),vec4(orderBand));
+   fragColor=(floor(optical*32.)/255.)*step(vec4(.55,.74,.87,.95),vec4(orderBand));
    return;`,
     );
   probe.blending = T.CustomBlending;

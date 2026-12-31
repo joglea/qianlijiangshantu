@@ -1,3 +1,4 @@
+import { utils } from "@sparkjsdev/spark";
 import { orbitRanks } from "./orbit-ranks.js";
 import { gpuRanks } from "./gpu-ranks.js";
 import * as T from "three";
@@ -176,7 +177,18 @@ export function viewOrder(spark) {
       for (let i = 0; i < used; i++) data[bin[keys[i]]++] = ids[i];
       recent.save(key, data, used, batches);
     }
-    tex.needsUpdate = true;
+    // Spark consumes whole RGBA32UI rows. Keep the backing store at the
+    // high-water mark while streaming only rows referenced by this draw.
+    const rows = Math.ceil(used / 16384);
+    const renderer = spark.renderer;
+    if (
+      rows &&
+      rows < tex.image.height &&
+      renderer?.properties?.get(tex)?.__webglTexture
+    ) {
+      utils.uploadU32DataTextureRows(renderer, tex, 4096, rows, data);
+      stats.savedRows = (stats.savedRows || 0) + tex.image.height - rows;
+    } else tex.needsUpdate = true;
     mapping = display.mappingVersion;
     pose.copy(cam.matrixWorld);
     projection.copy(cam.projectionMatrix);
