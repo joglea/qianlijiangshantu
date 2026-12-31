@@ -373,7 +373,10 @@ export class Atlas {
         [w, h, d] = peak.size;
       const across = Math.max(focus - px, px - farEnd, 0) - w * 0.5;
       if (inspect) {
-        if (peak.key === s.mountain || inspection.intersects(peak))
+        if (
+          (!s.flight && peak.key === s.mountain) ||
+          inspection.intersects(peak)
+        )
           request.set(peak.key, peak.origin);
         continue;
       }
@@ -575,6 +578,14 @@ export class Atlas {
   // projected survey bounds as the real view, in both directions.
   reserveOrbit(s, aspect) {
     const records = new Map();
+    // A chapter jump can be followed by a half turn before the first
+    // background queue drains. Prepare adjacent slopes before far banks.
+    if (s.mountain) {
+      for (const hill of summits) {
+        if (Math.abs(hill.center[0] - s.target.x) < 360 + 0.5 * hill.size[0])
+          records.set(hill.key, hill.origin);
+      }
+    }
     const scale = s.radius / s.span;
     const saved = this.closeTo;
     const add = (yaw, span, filter) => {
@@ -647,12 +658,13 @@ export class Atlas {
       Math.abs(aspect - this.reserve.aspect) > 0.3
     )
       this.reserveOrbit(s, aspect);
-    if (this.queue.size >= 3) return;
+    const slots = s.mountain && !s.flight ? 7 : 3;
+    if (this.queue.size >= slots) return;
     const { records } = this.reserve;
     for (const [k, x] of records) {
       if (this.live.has(k) || this.queue.has(k)) continue;
       this.fetch(k, x, true).catch(() => records.delete(k));
-      if (this.queue.size >= 3) break;
+      if (this.queue.size >= slots) break;
     }
   }
   async warmCover(s, aspect) {
