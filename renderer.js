@@ -464,6 +464,10 @@ export function makeRenderer(canvas) {
       mountainInk=smoothstep(12.,43.,wp.y)*max(min(1.,banks*1.36),
           .93*smoothstep(5.,23.,detailPixels/max(1.,-viewCenter.z))*(1.-outer));
     brushWeights=vec4(fine,small,wet*(1.-mountainInk),actor==65532u?-1.:mountainInk);
+    // The wetness channel is positive only for water. Its negative side
+    // tags exposed relief, preserving the registered face's pigment.
+    if(!sourceFace && mountainInk>.48 && banks>.001 && actor!=65532u)
+      brushWeights.z=-banks;
     // Select pigment by projected size. Speed and input device never
     // change a brush at a fixed pose. Keep small, modelled subjects intact.
     brushDensity=(reverseGain>0. && !isOrthographic && !refined && (stone || actor==1u || vapor))
@@ -539,7 +543,7 @@ export function makeRenderer(canvas) {
       (!s.flight || (s.inspectTerrain && !fast)) &&
       (state.isolated
         ? !!s.mountain
-        : s.mist !== undefined && (!s.flight || s.span < 340));
+        : s.mist !== undefined);
     monitorOrbit = direct && !state.isolated && !s.flight;
     // Rear views see overlapping shells. A frontal flight generally
     // gains too little coverage to justify a second geometry pass.

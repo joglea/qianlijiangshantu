@@ -94,10 +94,19 @@ vec3 cliffInk(vec3 c,vec4 w){
   float pitch=min(px*1.57,sqrt(dx*dy));
   // Let the registered colour carry the wide view. Resolve rock grain
   // only as its spatial frequencies fit the projected footprint.
-  float reach=smoothstep(.75,3.75,brushDensity);
+  float relief=.74*max(0.,-w.z)*(1.-smoothstep(4.,16.,brushDensity));
+  float reach=mix(smoothstep(.75,3.75,brushDensity),smoothstep(.52,1.72,brushDensity),relief);
   // Only one broad lookup for overlapping layers in a wide view.
-  vec4 base=facetAt(brushWorld,.039,pitch);
+  vec4 base=facetAt(brushWorld,.039,pitch*mix(1.,.79,relief));
   float ink=dot(base,vec4(.142,.133,.141,.104));
+  if(relief>.001) {
+    // Coherent strokes on broad shoulders. The fine, high-frequency
+    // cuts take over smoothly as the physical footprint gets smaller.
+    vec3 plane=vec3(brushWorld.x+.42*brushWorld.z,brushWorld.y*.78,
+      brushWorld.z-.38*brushWorld.x);
+    vec4 bed=facetAt(plane,.016,pitch);
+    ink+=relief*dot(bed,vec4(.119,.09,.123,.076));
+  }
   if(brushDensity>3.){
     vec3 q=vec3(t.x+t.z,t.y-t.x,t.z-t.y+t.x);
     vec4 bed=facetAt(q,.125,pitch*1.31);
