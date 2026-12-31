@@ -221,7 +221,7 @@ try {
       };
       results.push(row);
       if (
-        [3, 10, 13, 18, 20, 24, 28, 32, 36, 43, 50].includes(i) ||
+        [3, 10, 13, 18, 20, 24, 28, 30, 32, 36, 38, 43, 50].includes(i) ||
         row.low?.[0] < 0.85
       )
         pics.push([i, a.photo, b.photo]);

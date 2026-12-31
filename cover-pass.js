@@ -76,7 +76,10 @@ export function stonePass(renderer, spark, layer) {
           marker,
           `
    if(brushWeights.w>.48){
-      float weight=1.;
+      // The faint tails still deposit their full colour and opacity.
+      // Resolve mineral detail in the cores instead of repeating it
+      // across the overlapping tails of distant ellipsoids.
+      float weight=smoothstep(.025,.105,rgba.a);
       if(occlusion.x>.0){
         vec4 h=texelFetch(zBuffer,ivec2(gl_FragCoord.xy),0);
         float depth=1./(gl_FragCoord.w*occlusion.y);
@@ -85,7 +88,7 @@ export function stonePass(renderer, spark, layer) {
         float share=h.b/max(.001,h.a);
         float core=smoothstep(.098,.174,rgba.a);
         float amount=mix(1.,core/max(.38,share),smoothstep(.37,.67,share));
-        weight=mix(1.,front*amount,occlusion.x);
+        weight=mix(weight,front*amount,occlusion.x);
       }
       if(weight>.001){
         vec3 body=cliffInk(rgba.rgb,brushWeights);

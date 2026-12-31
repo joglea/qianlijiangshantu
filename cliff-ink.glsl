@@ -95,14 +95,14 @@ vec3 cliffInk(vec3 c,vec4 w){
   float reach=smoothstep(.43,1.87,brushDensity);
   // Only one broad lookup for overlapping layers in a wide view.
   vec4 base=facetAt(brushWorld,.039,pitch);
-  float ink=dot(base,vec4(.181,.163,.145,.105));
+  float ink=dot(base,vec4(.142,.133,.141,.104));
   if(brushDensity>3.){
     vec3 q=vec3(t.x+t.z,t.y-t.x,t.z-t.y+t.x);
     vec4 bed=facetAt(q,.125,pitch*1.31);
     float cut=bed.r+.47*base.b;
     float dark=smoothstep(-.23,-.099,cut)*(1.-smoothstep(-.093,-.005,cut));
     float lift=smoothstep(-.068,.04,cut)*(1.-smoothstep(.059,.167,cut));
-    ink+=smoothstep(3.,12.,brushDensity)*(dot(bed,vec4(.195,.145,.126,.08))+
+    ink+=smoothstep(3.,12.,brushDensity)*(dot(bed,vec4(.156,.138,.126,.08))+
       (.115*lift-.135*dark)*smoothstep(-.28,.24,bed.b+.35*base.g));
     if(brushDensity>13.){
       vec4 tooth=stratum(t.zxy,.875,pitch);
@@ -118,5 +118,5 @@ vec3 cliffInk(vec3 c,vec4 w){
     }
   }
   return max(vec3(0.),c+reach*(.45+.55*smoothstep(.046,.32,c.g))*
-     (ink*(.79+.86*smoothstep(3.,19.,brushDensity)+.25*detailBoost)+vec3(.039,.013,-.026)*base.g));
+     (ink*(.72+.85*smoothstep(3.,19.,brushDensity)+.25*detailBoost)+vec3(.039,.013,-.026)*base.g));
 }
