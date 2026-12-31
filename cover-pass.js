@@ -119,13 +119,18 @@ export function stonePass(renderer, spark, layer) {
 
   // Seed full-resolution depth only behind fully covered, near rock.
   // The first two moments are premultiplied by coverage. Leave the whole
-  // front surface and at least 2.6 further orbit radii intact. Pixels
+  // front surface and at least the calibrated clearance intact. Pixels
   // at silhouettes and high-variance layers keep the normal blend.
+  // Minimum clearance in units of orbit radius. The short, surveyed
+  // M-0906 shell has a separately checked envelope. For unknown and
+  // larger shells keep the full default guard behind the mean.
+  const clearance = { value: 2.6 };
   const depthSeed = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
       uniforms: {
         moments: zBuffer,
+        clearance,
         radius: occlusion,
         lens: { value: new T.Vector2() },
       },
@@ -134,12 +139,12 @@ export function stonePass(renderer, spark, layer) {
       depthTest: true,
       depthFunc: T.AlwaysDepth,
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
-      fragmentShader: `uniform sampler2D moments; uniform vec2 radius,lens;
+      fragmentShader: `uniform float clearance;uniform sampler2D moments; uniform vec2 radius,lens;
     void main(){
        vec4 h=texelFetch(moments,ivec2(gl_FragCoord.xy),0);
        float m=h.r/max(.001,h.a);
        float dev=sqrt(max(0.,h.g/max(.001,h.a)-m*m));
-       float depth=(m+max(2.6,16.*dev))*radius.y;
+       float depth=(m+max(clearance,16.*dev))*radius.y;
        gl_FragDepth=h.a>=1. && m<1.55 && radius.x>=1.?
          .5*(1.-lens.x+lens.y/max(.01,depth)):1.;
     }`,
@@ -152,6 +157,7 @@ export function stonePass(renderer, spark, layer) {
     ready: loaded,
     setup(on, span, fit, radius, mountain) {
       inkLoad.value = pressure[mountain] ?? 0;
+      clearance.value = mountain === "peak0906" ? 1.15 : 2.6;
       const depth =
         on &&
         !solo &&
