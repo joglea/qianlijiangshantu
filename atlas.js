@@ -329,11 +329,25 @@ export class Atlas {
       dirY = -Math.sin(axis),
       dirZ = -Math.cos(s.yaw) * Math.cos(axis);
     const gap = (v, p, width) => Math.max(0, Math.abs(v - p) - width * 0.5);
+    // A rear-facing desktop strafe can cross the survey boundary
+    // before the first two frames retire. Reserve a quarter-second of
+    // lateral travel in the ridge list while the camera is still idle.
+    // The oblique frustum already has a larger margin. Keep the same
+    // full-resolution budget and the mobile residency limits.
+    const rearFlight =
+      free &&
+      s.flight &&
+      !s.objectKey &&
+      innerWidth >= 700 &&
+      Math.cos(s.yaw) < 0;
+    const horizon = free
+      ? Math.max(450 + side * 790, rearFlight ? 550 : 0)
+      : 57;
     for (const peak of summits) {
       const [px, py, pz] = peak.center,
         [w, h, d] = peak.size;
       const across = Math.max(focus - px, px - farEnd, 0) - w * 0.5;
-      if (across > half + (free ? 450 + side * 790 : 57)) continue;
+      if (across > half + horizon) continue;
       const nearEye = Math.hypot(
         gap(eyeX, px, w),
         gap(eyeY, py, h),
@@ -775,7 +789,7 @@ export class Atlas {
           // The memory and visible-splat budgets below still apply.
           // Include a further quarter second of desktop travel so a sorted
           // ridge can be presented as the viewer reaches the falls.
-          const warmRadius = small ? 247 : 545;
+          const warmRadius = small ? 247 : Math.cos(s.yaw) < 0 ? 618 : 545;
           if (!s.objectKey && !moving && dist < warmRadius)
             this.warmNear.add(hill.key);
           if (!s.objectKey && dist < (moving ? 190 : warmRadius)) {
