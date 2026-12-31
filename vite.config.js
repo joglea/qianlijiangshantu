@@ -36,8 +36,9 @@ export default defineConfig({
           .replace(
             block,
             `
-          const reset=this.ensureGenerate({maxSplats});
           const local=renderer.staticOrder && this.extSplats && !this.covSplats;
+          if(local)renderer.claimOrbitTarget?.(this);
+          const reset=this.ensureGenerate({maxSplats});
           const previous=local && !reset ? this.staticRanges : null;
           this.staticRanges=null;
           if(local){

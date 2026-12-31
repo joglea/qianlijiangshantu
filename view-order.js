@@ -62,7 +62,11 @@ export function viewOrder(spark) {
       .sort((a, b) =>
         a.node.name < b.node.name ? -1 : a.node.name > b.node.name ? 1 : 0,
       );
-    const key = recent.key(batches, cam, spark.clipXY);
+    // Reserve history for detailed orbits. A panoramic turn changes
+    // the active set almost every frame, often between two cache hits.
+    const key = cam.userData.detailOrbit
+      ? recent.key(batches, cam, spark.clipXY)
+      : undefined;
     const hit = recent.get(key, batches);
     if (hit) {
       used = hit.list.length;
@@ -202,6 +206,39 @@ export function viewOrder(spark) {
       }
     };
   }
+  // The direct orbit sort commits synchronously before the colour draw.
+  // Move the previous GPU target together with its valid static ranges.
+  // Never borrow textures being displayed while a worker sort is running.
+  if (spark.renderer)
+    spark.renderer.claimOrbitTarget = (next) => {
+      const front = spark.current;
+      if (
+        !enabled ||
+        spark.sorting ||
+        spark.isDisposed ||
+        front !== spark.display ||
+        !front?.target ||
+        front === next ||
+        !next.numSplats ||
+        next.mappingChanged()
+      )
+        return;
+      for (const { node } of next.mapping) {
+        if (
+          !node.packedSplats?.packedArray?.byteLength ||
+          !node.quaternion.equals(identity) ||
+          !node.scale.equals(unit)
+        )
+          return;
+      }
+      next.dispose();
+      next.target = front.target;
+      next.maxSplats = front.maxSplats;
+      next.staticRanges = front.staticRanges;
+      front.target = null;
+      front.staticRanges = null;
+      stats.transfers = (stats.transfers || 0) + 1;
+    };
   const drive = spark.driveSort;
   spark.driveSort = function () {
     const compatible =

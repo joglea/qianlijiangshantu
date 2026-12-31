@@ -156,7 +156,11 @@ export function subjectOrder(spark, layer) {
   spark.onBeforeRender = function (...args) {
     before.apply(this, args);
     const [renderer, , camera] = args;
-    if (renderer.getRenderTarget() !== layer) return;
+    if (
+      renderer.getRenderTarget() !== layer &&
+      !renderer.getRenderTarget()?.userData?.opacity
+    )
+      return;
     camera.userData.compactWater = false;
     const p = camera.projectionMatrix.elements;
     if (
@@ -178,6 +182,14 @@ export function subjectOrder(spark, layer) {
     if (!matches(cache, camera)) return prepare(camera);
     if (cache.count) {
       camera.userData.compactWater = true;
+      // A locked subject is already sorted. Return unused high-water-mark
+      // targets to WebGL while another window may be orbiting the scroll.
+      for (const spare of this.accumulators) {
+        if (spare.target && spare !== this.display && spare !== this.current) {
+          spare.dispose();
+          spare.staticRanges = null;
+        }
+      }
       this.uniforms.ordering.value = texture;
       this.geometry.instanceCount = cache.count;
     }

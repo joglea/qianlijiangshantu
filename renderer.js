@@ -500,6 +500,7 @@ export function makeRenderer(canvas) {
         : s.mist !== undefined && (!s.flight || s.span < 340));
     monitorOrbit = direct && !state.isolated && !s.flight;
     camera.userData.terrainOrbit = monitorOrbit;
+    camera.userData.detailOrbit = monitorOrbit && s.span < 45;
     local.enable(direct && camera);
     camera.userData.waterfall =
       !camera.isOrthographicCamera &&

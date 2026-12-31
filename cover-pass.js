@@ -1,3 +1,4 @@
+import { opacityBands } from "./opacity-bands.js";
 import { probeHistory } from "./probe-history.js";
 import * as T from "three";
 import cliff from "./cliff-ink.glsl?raw";
@@ -180,6 +181,10 @@ export function stonePass(renderer, spark, layer) {
   );
   depthSeed.frustumCulled = false;
   mat.depthWrite = false;
+  const bands = solo
+    ? null
+    : opacityBands(renderer, spark, layer, mat, spring, base, pigment, marker);
+  let panoramic = false;
   let enabled = false;
   return {
     ready: loaded,
@@ -196,6 +201,13 @@ export function stonePass(renderer, spark, layer) {
         depth ? 1 - T.MathUtils.smoothstep(span, 30, 45) : 0,
         radius,
       );
+      // Keep the near-field moments path for rock cuts. Both passes use
+      // the actual drawing-buffer dimensions, including on mobile.
+      panoramic =
+        on &&
+        !solo &&
+        span >= 45 &&
+        renderer.extensions.has("EXT_color_buffer_float");
       enabled = on;
       boost.value = fit
         ? 1 - T.MathUtils.smoothstep(span / fit, 0.06, 0.29)
@@ -227,6 +239,9 @@ export function stonePass(renderer, spark, layer) {
           spark.orbitOrder.probeHits = (spark.orbitOrder.probeHits || 0) + 1;
         zBuffer.value = target.texture;
       } else history.clear();
+      if (panoramic) return bands(scene, camera);
+      if (bands && camera.userData.fixedWater)
+        return bands(scene, camera, true);
       if (enabled) spark.material = mat;
       else if (camera.userData.waterfall) spark.material = spring;
       const clear = renderer.autoClear;
