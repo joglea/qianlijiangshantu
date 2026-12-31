@@ -5,7 +5,7 @@ import { hasDetail } from "./closeup";
 import { prepareRecords } from "./splat-pool";
 import understory from "./groves32.json";
 import interiors from "./interiors.json";
-import { lensExtension } from "./lens.js";
+import { closeFlight, lensExtension } from "./lens.js";
 import { addCascades } from "./cascade";
 import { prepareStrata } from "./strata";
 import villages from "./catalog.json" with { type: "json" };
@@ -262,7 +262,10 @@ export class Atlas {
   }
   plan(s, aspect, free, flat) {
     this.indexed =
-      free && !flat && !s.objectKey && (!s.flight || s.inspectTerrain);
+      free &&
+      !flat &&
+      !s.objectKey &&
+      (!s.flight || s.inspectTerrain || closeFlight(s, globalThis.innerWidth));
     const half = Math.min(1180, s.span * aspect * 0.51),
       closeOrbit =
         free &&

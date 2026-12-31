@@ -93,7 +93,7 @@ try {
     const orbit = await stage("orbit", true);
     assert(orbit.count > 0 && orbit.count <= (width === 390 ? 28672 : 65536));
     await p.keyboard.press("f");
-    const fly = await stage("fly", false);
+    const fly = await stage("fly", width >= 700);
     await p.mouse.down();
     await p.mouse.move(mid + 53, 342, { steps: 3 });
     await p.mouse.up();
@@ -101,11 +101,14 @@ try {
     assert(Math.abs(look.yaw - fly.yaw) > 0.01);
     await p.keyboard.down("d");
     try {
-      await p.waitForFunction(() => !review().orbitOrder.active);
+      await p.waitForFunction(
+        (grid) => review().orbitOrder.active === grid,
+        width >= 700,
+      );
     } finally {
       await p.keyboard.up("d");
     }
-    const travel = await stage("fly", false);
+    const travel = await stage("fly", width >= 700);
     await p.mouse.wheel(0, 48);
     const wheel = await stage("fly", true);
     await p.evaluate(() => document.getElementById("orbit").click());

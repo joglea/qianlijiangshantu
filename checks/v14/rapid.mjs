@@ -205,6 +205,8 @@ try {
           rows.push({
             eye: s.eye,
             frames: s.frames,
+            grid: s.orbitOrder?.active,
+            submitted: s.orbitOrder?.count,
             splats: s.count,
             sortCapacity: s.sortCapacity,
             sortRecords: s.sortRecords,

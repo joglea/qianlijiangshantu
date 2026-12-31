@@ -1,3 +1,10 @@
+// At close range the visible grid is much smaller than the resident atlas.
+// Use the same cutover for worker indexing and per-frame ordering. Wide
+// landscapes and memory-constrained layouts keep the streaming sort.
+export function closeFlight(s, width) {
+  return !!s.flight && !s.objectKey && width >= 700 && s.span < 110;
+}
+
 // Keep the requested frame height separate from the physical dolly.
 // Never select a mountain by switching between discontinuous ray hits.
 const shoulder = (a, b, width) => {

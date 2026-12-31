@@ -6,7 +6,7 @@ import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { stillLayer } from "./still-layer.js";
 import { flightOrder, sameFlightDepth, overlapsRelief } from "./flight-order";
-import { lensExtension } from "./lens.js";
+import { closeFlight, lensExtension } from "./lens.js";
 import { subjectOrder } from "./subject-order.js";
 import { stonePass } from "./cover-pass";
 import { viewOrder } from "./view-order";
@@ -550,7 +550,12 @@ export function makeRenderer(canvas) {
       monitorFlight && !direct ? sameFlightDepth : null;
     camera.userData.terrainOrbit = monitorOrbit;
     camera.userData.detailOrbit = monitorOrbit && s.span < 45;
-    local.enable(direct && camera);
+    const gridFlight =
+      camera.userData.freeFlight &&
+      !camera.isOrthographicCamera &&
+      !state.raw &&
+      closeFlight(s, innerWidth);
+    local.enable((direct || gridFlight) && camera);
     camera.userData.waterfall =
       !camera.isOrthographicCamera &&
       !state.raw &&
@@ -722,7 +727,7 @@ export function makeRenderer(canvas) {
     order.end(
       monitorFlight || monitorOrbit || monitorSubject,
       sprint,
-      monitorOrbit,
+      monitorOrbit || (monitorFlight && local.stats.active),
       monitorSubject,
       camera.userData.compactWater === true,
       camera.userData.route,

@@ -104,6 +104,10 @@ checks/v37/*
 checks/v38/*
 !checks/v38/*.mjs
 !checks/v38/README.md
+!checks/v39/
+checks/v39/*
+!checks/v39/*.mjs
+!checks/v39/README.md
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs
