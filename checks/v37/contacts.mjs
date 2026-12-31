@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import sharp from "sharp";
 import assert from "node:assert/strict";
-const base = "checks/v37/",
+const base = process.env.QIANLI_CHECK_DIR || "checks/v37/",
   name = process.argv[2];
 const data = {};
 for (const id of ["ridgeA", "ridgeB", "cutA", "cutB", "cutC", "cutD"]) {
@@ -12,12 +12,18 @@ for (const id of ["ridgeA", "ridgeB", "cutA", "cutB", "cutC", "cutD"]) {
       .raw()
       .toBuffer({ resolveWithObject: true });
   const [{ data: a, info }, { data: b }, { data: mask }] = await Promise.all(
-    ["oldNear", name, "maskNear"].map(read),
+    [
+      process.env.CONTACT_BASE || "oldNear",
+      name,
+      process.env.CONTACT_MASK || "maskNear",
+    ].map(read),
   );
-  for (const dir of [name, "maskNear"])
+  for (const dir of [name, process.env.CONTACT_MASK || "maskNear"])
     assert.deepEqual(
       JSON.parse(fs.readFileSync(frame(dir) + ".json")),
-      JSON.parse(fs.readFileSync(frame("oldNear") + ".json")),
+      JSON.parse(
+        fs.readFileSync(frame(process.env.CONTACT_BASE || "oldNear") + ".json"),
+      ),
       "camera " + id,
     );
   const w = info.width,

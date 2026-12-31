@@ -14,7 +14,7 @@ const rows = Object.values(
 ).flat();
 try {
   for (const stage of process.argv.slice(2)) {
-    const dir = "checks/v37/" + stage + "/";
+    const dir = (process.env.QIANLI_CHECK_DIR || "checks/v37/") + stage + "/";
     fs.mkdirSync(dir, { recursive: true });
     const ref = stage.startsWith("old")
       ? "checks/v37/reference"

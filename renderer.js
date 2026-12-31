@@ -385,6 +385,32 @@ export function makeRenderer(canvas) {
       float stain=smoothstep(.012,.115,rgba.r-rgba.g)*backEdge;
       rgba.rgb+=banks*(vec3(-.022,.005,.012)*edge+vec3(-.046,.013,.034)*stain);
    }
+   // Rejoin the shared rock, reconstructed cap and exposed silk in a
+   // common mineral wash. It follows the height of the cut, with low
+   // depth sensitivity across overlapping ledges. Keep the independently
+   // projected source faces, ink marks and fine pigment fields intact.
+   if(banks>.001 && (actor==65535u || actor==1u) && wp.y>8.){
+      float foot=smoothstep(12.,29.,wp.y)*(1.-smoothstep(60.,104.,wp.y))
+                  *(1.-smoothstep(-137.,-62.,wp.z));
+      float cap=smoothstep(73.,135.,wp.z)*smoothstep(48.,86.,wp.y);
+      float level=dot(rgba.rgb,vec3(.25,.61,.14));
+      float warm=smoothstep(-.061,.052,rgba.r-rgba.g);
+      float silkEdge=(actor==1u)?smoothstep(.12,.29,level)*(.22+.78*warm):1.;
+      float contact=smoothstep(-280.,-175.,wp.z)*smoothstep(-.018,.08,rgba.r-rgba.g);
+      float rim=foot*((actor==1u)?.23*contact:.55+.37*warm);
+      float distant=cap*((actor==1u)?.60*smoothstep(76.,117.,wp.y):supplement?.82:.56);
+      float amount=max(rim,distant)*silkEdge;
+      if(amount>.001){
+        float bed=sin(.042*wp.x-.018*wp.y+.002*wp.z);
+        float fold=sin(.078*wp.x+.041*wp.y+.006*wp.z+1.7*bed);
+        vec3 low=mix(vec3(.354,.422,.306),vec3(.248,.409,.348),smoothstep(-.95,.74,bed+.39*fold));
+        vec3 highBed=vec3(.295,.412,.343)+vec3(-.014,.002,.015)*bed;
+        vec3 mineralBed=mix(low,highBed,cap);
+        float dry=.985+.034*bed+.022*fold+.48*(level-.38);
+        float skyBed=.993+.016*bed+.009*fold+.11*(level-.38);
+        rgba.rgb=mix(rgba.rgb,mineralBed*mix(dry,skyBed,cap),banks*amount);
+      }
+   }
    // Refine the projected footprint of individual small-object splats
    // only when their minor axis already spans several display pixels.
    // Maintain overlap between successive dabs and compensate opacity.
