@@ -814,10 +814,28 @@ export class Atlas {
         .sort((a, b) => a[1] - b[1])
         .map(([key]) => key);
       this.predicted.clear();
+      // A large ridge can take longer to fetch and pack than the
+      // remaining approach time once a sprint begins. Stage one such
+      // model in CPU memory while idle. It is not attached to the scene
+      // here and cannot evict any required model from the GPU budget.
+      if (!small && !moving && !s.objectKey) {
+        const large = [...goals]
+          .filter(
+            ([key, row]) =>
+              key.startsWith("peak") &&
+              row.count >= budget * 0.2 &&
+              row.score < 680,
+          )
+          .sort(
+            (a, b) => b[1].count - a[1].count || a[1].score - b[1].score,
+          )[0];
+        if (large) this.predicted.set(large[0], large[1].x);
+      }
       let count = 0;
       for (const [key, row] of [...goals].sort(
         (a, b) => a[1].score - b[1].score,
       )) {
+        if (this.predicted.has(key)) continue;
         if (
           count + row.count > budget ||
           this.predicted.size >= (small ? 6 : moving ? 13 : 16)
