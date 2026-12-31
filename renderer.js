@@ -355,21 +355,35 @@ export function makeRenderer(canvas) {
       tint=mix(tint,vec3(.152,.316,.42),(.23+.69*elev)*veinInk);
       float pigment=.99+.071*wall+.046*ledge+.057*chipInk;
       float ground=(1.-smoothstep(48.,93.,wp.y+12.*valley))*(1.-smoothstep(80.,173.,wp.z));
+      // High caps overlap at different depths. Give the mineral ground a
+      // common value there and preserve the independent fine rock texture.
+      float peakBed=smoothstep(73.,138.,wp.z)*smoothstep(50.,93.,wp.y);
+      float terrace=1.-smoothstep(-120.,-64.,wp.z);
+      if(supplement)pigment=mix(pigment,.99+.025*valley+.024*wall+.023*chipInk,peakBed);
       float value=dot(rgba.rgb,vec3(.23,.63,.14));
-      pigment=clamp(pigment+(supplement ? .11 : .318)*(value-.37),.48,1.28);
-      tint=mix(tint,vec3(.312,.423,.34),.41+.22*ground);
+      pigment=clamp(pigment+(supplement ? .025 : .318-.17*terrace)*(value-.37),.48,1.28);
+      tint=mix(tint,vec3(.312,.423,.34),.41+.22*ground+.465*peakBed);
       float veinPressure=smoothstep(.03,.16,rgba.r-rgba.g);
       tint+=vec3(-.012,.02,.024)*veinPressure;
       ground*=.88+.12*veinPressure;
+      ground=mix(ground,1.,0.45*terrace*smoothstep(22.,40.,wp.y)*(1.-smoothstep(61.,108.,wp.y)));
       rgba.rgb+=vec3(-.062,.018,.028)*veinPressure;
-      float mixGround=supplement ? 0.41+(0.86-0.41)*ground : 0.59*ground;
+      float mixGround=supplement ? mix(.41+0.55*peakBed,.98,ground) : (.59+0.20*terrace)*ground;
       rgba.rgb=mix(rgba.rgb,tint*pigment,banks*mixGround*smoothstep(2.,12.,wp.y));
    }
    // Temper only the warmest exposed edges on the measured terrain.
    // No changes to the orthographic plate or the registered peak faces.
    if(banks>.001 && actor==1u && wp.y>9.){
       float edge=smoothstep(.084,.145,rgba.r-rgba.g)*smoothstep(9.,21.,wp.y);
-      rgba.rgb+=vec3(-.022,.005,.012)*banks*edge;
+      // Keep the ochre wash on the measured low banks. Limit the cool
+      // transition to warm exposed strips between raised rock courses.
+      float backEdge=(1.-smoothstep(-144.,-91.,wp.z))*smoothstep(21.,37.,wp.y)*(1.-smoothstep(63.,94.,wp.y));
+      float highRock=smoothstep(88.,165.,wp.z)*smoothstep(58.,112.,wp.y);
+      float exposed=smoothstep(-.078,.057,rgba.r-rgba.g)*smoothstep(.17,.37,rgba.g);
+      vec3 stoneGround=vec3(.304,.412,.349)*(.985+.34*(rgba.g-.395)+.021*ridge);
+      rgba.rgb=mix(rgba.rgb,stoneGround,banks*highRock*exposed*.52);
+      float stain=smoothstep(.012,.115,rgba.r-rgba.g)*backEdge;
+      rgba.rgb+=banks*(vec3(-.022,.005,.012)*edge+vec3(-.046,.013,.034)*stain);
    }
    // Refine the projected footprint of individual small-object splats
    // only when their minor axis already spans several display pixels.
