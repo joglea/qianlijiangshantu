@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十八版
+# 千里江山图 · 入画　第二十九版
 
 ## 运行网页
 
@@ -11,6 +11,66 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第二十九版　转动与推近
+
+[打开首页](http://127.0.0.1:4188/)后横拖环绕，滚轮改变观察距离，按 F 飞行。可直接查看 [M-1207 的树丛与岩壁](http://127.0.0.1:4188/forms.html?angle=brush&step=13#M-1207)、[M-0107 的深青岩层](http://127.0.0.1:4188/forms.html?angle=brush&step=13#M-0107) 和 [M-0801 侧面](http://127.0.0.1:4188/forms.html?angle=side#M-0801)。
+
+- 缩放时继续按投影范围选择中景山体。以观察中心为基准，先在内存里准备可能进入视野的山峰、山脚、两侧岸线与林木小样。离开当前区域或开始飞行后恢复常规缓存管理。预取增加初始流量和内存，慢网与远距离跳转仍可能需要加载。
+- 桌面高速飞行时，预测路径中即将进入视野的完整山峰可以优先使用原本留给旧山体的短时保留空间。两部分合计仍受 211 万条源记录和既有 GPU 行数预算约束。
+- 岩石断面、阴影和干笔使用预先计算的三维色场。极近处让背坡子高斯的深色切口向内凹，浅色棱边略微凸起。斜视时限制高斯切平面上较长轴对纹理过滤的影响。主场景保留高斯的颜色与透明度，在重叠较多的区域减少边缘重复着色。旋转与缩放不触发画布降分辨率。
+- 以第二十八版的固定数据识别 51 座近景偏弱的山峰，分五组设置笔触强度，存入 `rock-pressure.json`。同一座山的系数不随转向和操作速度变化。原卷正面保留登记关系，侧背、补植、岩石起伏和微观皴纹均为推演。
+- 复用第二十八版完整素材时，安装 NumPy 后运行 `python mineral-facets.py` 生成 `public/facets29.bin`。保留 `public/strata28.bin` 和 128 个中景模型。第二十九版静态包已含这些文件。
+
+### 复验与对照
+
+先构建并在 4190 端口预览。测试在另一终端按顺序执行，测速时避开其他显卡负载。`sweep.mjs` 对每条输入轨迹逐次采样，再反向停稳核对每个机位。图像采样与快转计时分开进行。窄屏在桌面浏览器模拟。
+
+```powershell
+$env:QIANLI_CHECK_DIR = 'checks/v29/'
+node checks/v28/gpu.mjs
+node checks/v27/summits.mjs
+node checks/v26/dolly.mjs
+node checks/v26/cells.mjs
+node clearance11.mjs
+node checks/v29/pivot.mjs
+node checks/v29/sweep.mjs softer
+node checks/v29/sweep.mjs softer 390
+node checks/v29/sweep.mjs softer 1200 0906
+node checks/v28/orbit.mjs softer 0906 0801 0803
+$env:MOTION = '1'
+node checks/v28/home.mjs active29
+Remove-Item Env:\MOTION
+$env:TIMING = '1'
+node checks/v28/orbit.mjs soft-time 0801 0906 0803
+node checks/v28/orbit.mjs soft-repeat 0906 0801 0803
+Remove-Item Env:\TIMING
+node checks/v14/rapid.mjs approach http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs impact http://127.0.0.1:4190/ --water --stress --falls
+node checks/v14/rapid.mjs approach2 http://127.0.0.1:4190/ --water --stress
+node checks/v29/peaks.mjs
+node checks/v27/transition.mjs
+node checks/v26/motion.mjs after
+node checks/v26/turn.mjs final
+node checks/v20/flow.mjs
+node checks/v26/focus.mjs final29 solo 0107 1207 0405 0507 0706 0610 1204 0906
+```
+
+本地保留上一版 `checks/v28/full.json`、`checks/v28/verified-time/metrics.json`，并将第二十八版 index.html、forms.html、assets 及 full.json 放入 `checks/v29/reference/`。如需重新生成上版对照图，可运行以下命令。仅需网页时无需运行验收脚本。`checks/v29/pressure.mjs` 可从上述旧数据重建随代码提交的笔触系数。
+
+```powershell
+$env:QIANLI_REFERENCE_BUNDLE = 'checks/v29/reference'
+$env:STAGE = 'before'
+node checks/v29/peaks.mjs 1207 0107 0405 0507 0706 0801 0803 0906 0610 1003
+node checks/v29/sweep.mjs before
+$env:TIMING = '1'
+node checks/v28/orbit.mjs baseline-time 0801 0906 0803
+Remove-Item Env:\TIMING
+node checks/v26/focus.mjs prev29 solo 0107 1207 0405 0507 0706 0610 1204 0906
+Remove-Item Env:\QIANLI_REFERENCE_BUNDLE
+Remove-Item Env:\STAGE
+node checks/v29/report.mjs
+```
 
 ## 第二十八版　首页旋转与岩面近观
 
