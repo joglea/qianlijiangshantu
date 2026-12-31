@@ -53,7 +53,7 @@ function relief(x, y, z) {
       clamp(0.59 + 0.57 * wall, 0, 1)
   );
 }
-export function partition(sources, view) {
+export function partition(sources, view, destination = null) {
   const { eye, right, up, back, tan, aspect, pixels, budget } = view;
   // Rank by projected coverage, with a margin around all four edges.
   // A bounded list at each scale avoids sorting millions of centres.
@@ -138,7 +138,9 @@ export function partition(sources, view) {
       }
     }
   }
-  const out = new Uint8Array(Math.ceil(budget / 2048) * 32768);
+  const out = destination || new Uint8Array(Math.ceil(budget / 2048) * 32768);
+  if (out.byteOffset || out.byteLength < budget * 16)
+    throw Error("Invalid chip destination");
   const pos = new Uint16Array(out.buffer);
   const anchor = eye.map(
     (c, i) =>
@@ -326,7 +328,9 @@ export function partition(sources, view) {
     });
   }
   return {
-    buffer: out.buffer.slice(0, Math.ceil(next / 2048) * 32768),
+    buffer: destination
+      ? out.buffer
+      : out.buffer.slice(0, Math.ceil(next / 2048) * 32768),
     count: next,
     anchor,
     spans,

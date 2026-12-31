@@ -13,6 +13,7 @@ export class RockDetail {
     this.known = new Set();
     this.forecast = new StoneForecast();
     this.geometry = new Map();
+    this.patches = new Map();
     this.current = null;
     this.pending = false;
     this.count = 0;
@@ -25,6 +26,7 @@ export class RockDetail {
     }
     this.forecast.clear();
     this.geometry.clear();
+    this.patches.clear();
     this.count = 0;
     this.current = null;
     this.done = null;
@@ -167,17 +169,68 @@ export class RockDetail {
           };
         });
         this.geometry = caches;
-        const result = partition(sources, job.view);
+        // A direct, synchronous orbit can fill the existing packed
+        // array in place. The worker and flight paths retain ownership
+        // of their separate buffers during asynchronous sorting.
+        const capacity = job.view.budget * 16;
+        const current =
+          !this.spark.sorting && this.patch?.packedSplats.packedArray;
+        const destination =
+          current && current.byteLength === capacity
+            ? new Uint8Array(current.buffer)
+            : new Uint8Array(capacity);
+        // When retracing a turn, reuse geometry only for the same source
+        // sequence and projection. Screen coordinates and colours are still
+        // evaluated by Spark. Never display a predicted or nearby pose.
+        const stamp = [
+          ...job.meshes.map((m) => m.uuid),
+          view.ortho,
+          view.pixels,
+          view.budget,
+          ...[
+            ...view.eye,
+            ...view.right,
+            ...view.up,
+            ...view.back,
+            view.span,
+            view.tan,
+            view.aspect,
+          ].map((x) => x.toFixed(10)),
+        ].join("|");
+        const cached = this.patches.get(stamp);
         const stats = this.spark.orbitOrder;
+        let result;
+        if (cached) {
+          this.patches.delete(stamp);
+          this.patches.set(stamp, cached);
+          destination.set(cached.bytes);
+          result = {
+            ...cached,
+            buffer: destination.buffer,
+            forecast: 0,
+            reused: cached.count,
+          };
+          stats.returns = (stats.returns || 0) + 1;
+        } else {
+          result = partition(sources, job.view, destination);
+          if (this.patches.size >= (small ? 6 : 16))
+            this.patches.delete(this.patches.keys().next().value);
+          const { buffer, ...meta } = result;
+          this.patches.set(stamp, {
+            ...meta,
+            bytes: destination.slice(0, 16 * result.count),
+          });
+        }
         stats.reused = result.reused;
         stats.hits = (stats.hits || 0) + result.forecast;
-        this.forecast.plan(
-          sources,
-          job.meshes,
-          job.view,
-          same ? old.view : null,
-          stats,
-        );
+        if (!cached)
+          this.forecast.plan(
+            sources,
+            job.meshes,
+            job.view,
+            same ? old.view : null,
+            stats,
+          );
         this.accept(result).catch((e) => this.fail(e));
         this.spark.orbitOrder.chipMs = +(performance.now() - start).toFixed(1);
       } else this.start(this.current);
@@ -230,21 +283,30 @@ export class RockDetail {
     if (job.key === this.current?.key) {
       let m = null;
       if (result.count) {
-        m = new SplatMesh({
-          packedSplats: new PackedSplats({
-            packedArray: new Uint32Array(result.buffer),
-            numSplats: result.count,
-            maxSplats: result.buffer.byteLength / 16,
-          }),
-          enableLod: false,
-          raycastable: false,
-          editable: false,
-        });
-        if (!m.isInitialized) await m.initialized;
-        if (this.job !== job || job.key !== this.current?.key) {
-          m.dispose();
-          if (this.job === job) this.job = null;
-          return;
+        const prior = this.patch?.packedSplats;
+        if (this.direct && prior?.packedArray.buffer === result.buffer) {
+          m = this.patch;
+          prior.numSplats = result.count;
+          prior.needsUpdate = true;
+          // Rebuild the split mask even when the total count is identical.
+          m.updateMappingVersion();
+        } else {
+          m = new SplatMesh({
+            packedSplats: new PackedSplats({
+              packedArray: new Uint32Array(result.buffer),
+              numSplats: result.count,
+              maxSplats: result.buffer.byteLength / 16,
+            }),
+            enableLod: false,
+            raycastable: false,
+            editable: false,
+          });
+          if (!m.isInitialized) await m.initialized;
+          if (this.job !== job || job.key !== this.current?.key) {
+            m.dispose();
+            if (this.job === job) this.job = null;
+            return;
+          }
         }
         m.position.fromArray(result.anchor);
         m.name = "stone-cells";
@@ -253,9 +315,9 @@ export class RockDetail {
           tiers: result.tiers,
           size: result.count,
         };
-        this.scene.add(m);
+        if (m !== this.patch) this.scene.add(m);
       }
-      if (this.patch) {
+      if (this.patch && m !== this.patch) {
         this.scene.remove(this.patch);
         this.patch.dispose();
       }

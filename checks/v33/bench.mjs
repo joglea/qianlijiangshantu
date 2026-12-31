@@ -218,6 +218,7 @@ try {
               capacity: s.sortCapacity,
               active: o.active,
               patch: s.rockCount,
+              returns: o.returns || 0,
             });
         }
         return { w, h, rows };
