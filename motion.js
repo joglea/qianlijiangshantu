@@ -301,6 +301,7 @@ export function animate(spark, mat, clock) {
       const selected = target && key === target.objectKey;
       if (
         !spans &&
+        !node.userData.footings &&
         !water &&
         !slope &&
         !mountain &&
@@ -311,6 +312,11 @@ export function animate(spark, mat, clock) {
         continue;
       const offset = node.userData.motionOffset || 0;
       const limits = new Set([0, count]);
+      const support = node.userData.footings;
+      if (support) {
+        limits.add(support[0]);
+        limits.add(support[1]);
+      }
       const front = node.userData.frontCount || 0;
       if (front && front < count) limits.add(front);
       if (node.userData.rockStart) limits.add(node.userData.rockStart);
@@ -347,6 +353,9 @@ export function animate(spark, mat, clock) {
             id = n;
             if (parent !== undefined) source = parent;
           }
+        // Static architecture and its new support must attenuate together.
+        if (!id && support)
+          id = lo >= support[0] && lo < support[1] ? 65535 : 65530;
         if (detail) id = 65536 + node.userData.actor;
         if (key.startsWith("join")) id += 262144;
         if (lo < front) id += 4194304;

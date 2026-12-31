@@ -7,7 +7,7 @@ import interiors from "./interiors.json";
 import { lensExtension } from "./lens.js";
 import { addCascades } from "./cascade";
 import { prepareStrata } from "./strata";
-import villages from "./catalog.json";
+import villages from "./catalog.json" with { type: "json" };
 import peaks from "./peaks.json";
 import relief from "./reverse14.json";
 import probes from "./peak-probes.json";
@@ -111,6 +111,7 @@ export async function read(key, x, range = null, indexed = false) {
     mesh.userData.core = interiors[key];
     mesh.userData.shell = peaks[key.slice(4)];
   }
+  if (packed.footings) mesh.userData.footings = [n, n + packed.footings];
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);

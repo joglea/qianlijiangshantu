@@ -1,3 +1,4 @@
+import { foundations } from "./foundations.js";
 import { indexCentres } from "./order-grid.js";
 import { ends } from "./rock-grain.js";
 // Replacing splats keeps the precise and broad representations mutually exclusive.
@@ -46,7 +47,8 @@ export function packSplats(job) {
   const stride = data.byteLength / 16,
     offset = range?.offset ?? 0,
     n = range?.count ?? stride,
-    cap = Math.ceil(n / 2048) * 2048;
+    support = !range && foundations(key),
+    cap = Math.ceil((n + (support?.total || 0)) / 2048) * 2048;
   if (!Number.isInteger(stride) || !n || offset < 0 || n + offset > stride)
     throw Error("Incomplete " + key);
   const bytes = new Uint8Array(cap * 16);
@@ -66,9 +68,14 @@ export function packSplats(job) {
     packed.bytes.set(accents, baseEnd * 16 + ridges.length);
     packed.total += extra;
   }
+  if (support)
+    for (const part of support.parts) {
+      packed.bytes.set(part, packed.total * 16);
+      packed.total += part.length / 16;
+    }
   const buckets =
     job.indexed && packed.total > 12000
       ? indexCentres(packed.bytes, packed.total)
       : null;
-  return { ...packed, baseEnd, n, buckets };
+  return { ...packed, baseEnd, n, buckets, footings: support?.total || 0 };
 }

@@ -169,7 +169,7 @@ export function makeRenderer(canvas) {
    bool stone=actor==65534u || actor==65535u || actor==65531u || (actor==1u && wp.y>9.);
    // Fog is a separate volume. Never punch through a rock simply
    // because its centre lies beyond the focus or overlaps the silk.
-   bool solid = away>.5 && (stone || (actor==1u && wp.y>1.7));
+   bool solid = away>.5 && (stone || actor==65530u || (actor==1u && wp.y>1.7));
    if(solid && !chip && (actor==65534u || actor==65535u))
       rgba.a+=.40*rgba.a*(1.-rgba.a);
    float density14=detailPixels/max(.15,-viewCenter.z);

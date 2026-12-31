@@ -52,7 +52,7 @@ for (const [key, rows] of Object.entries(falls)) {
     }
   }
 }
-if (effectStart + landings.length * stride > 65531)
+if (effectStart + landings.length * stride > 65530)
   throw Error("Cascade IDs overlap terrain");
 export const perPool = 384 + 384;
 const buttress = (pool) =>
