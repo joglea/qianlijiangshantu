@@ -154,31 +154,47 @@ try {
     await Promise.race([work, entered]);
     console.log("start", Date.now());
     let res = await page.evaluate(
-      async (n) => {
+      async ({ n, measure }) => {
         const c = document.getElementById("land"),
           w = c.width,
-          h = c.height,
-          box = document.createElement("canvas");
-        box.width = w;
-        box.height = h;
-        const ctx = box.getContext("2d", { willReadFrequently: true }),
-          next = async () => {
-            const f = review().frames;
-            const started = performance.now();
-            do {
-              await new Promise(requestAnimationFrame);
-              if (performance.now() - started > 5000)
-                throw Error(
-                  "stall " +
-                    JSON.stringify([review().orderStats, review().orbitOrder]),
-                );
-            } while (review().frames === f);
-          };
+          h = c.height;
+        const next = async () => {
+          const f = review().frames;
+          const started = performance.now();
+          do {
+            await new Promise(requestAnimationFrame);
+            if (performance.now() - started > 5000)
+              throw Error(
+                "stall " +
+                  JSON.stringify([review().orderStats, review().orbitOrder]),
+              );
+          } while (review().frames === f);
+        };
+        const gl = c.getContext("webgl2"),
+          ext = measure && gl.getExtension("EXT_disjoint_timer_query_webgl2");
+        const samples = [];
+        let index = 0;
+        if (ext)
+          for (const name of [
+            "drawElementsInstanced",
+            "drawElements",
+            "drawArrays",
+          ]) {
+            const orig = gl[name].bind(gl);
+            gl[name] = (...args) => {
+              const query = gl.createQuery();
+              gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
+              orig(...args);
+              gl.endQuery(ext.TIME_ELAPSED_EXT);
+              samples.push([index, name, args[4] || args[1], query]);
+            };
+          }
         let x = 600,
           y = 390;
 
         const rows = [];
         for (let i = -10; i < n; i++) {
+          index = i;
           c.dispatchEvent(
             new PointerEvent("pointermove", {
               pointerId: 1,
@@ -221,9 +237,25 @@ try {
               returns: o.returns || 0,
             });
         }
-        return { w, h, rows };
+        return {
+          w,
+          h,
+          rows,
+          samples: samples
+            .filter(
+              (row) =>
+                row[0] >= 0 &&
+                gl.getQueryParameter(row[3], gl.QUERY_RESULT_AVAILABLE),
+            )
+            .map(([n, mode, m, q]) => [
+              n,
+              mode,
+              m,
+              gl.getQueryParameter(q, gl.QUERY_RESULT) * 1e-6,
+            ]),
+        };
       },
-      stress ? 60 : 40,
+      { n: stress ? 60 : 40, measure: process.env.MEASURE_GPU === "1" },
     );
     console.log("rotated", Date.now());
     fs.writeFileSync(out + "/raw" + id + ".json", JSON.stringify(res));
@@ -232,6 +264,16 @@ try {
     await page.close();
     assert.deepEqual(errors, []);
     assert.deepEqual([res.w, res.h], [1560, 1014]);
+    assert(res.rows.every((t) => t.active && Number.isFinite(t.dt)));
+    if (stress) {
+      assert.equal(res.load.length, 9);
+      assert(
+        res.rows.some(
+          (row) => row.at >= res.load[1][1] && row.at <= res.load.at(-1)[1],
+        ),
+        "No overlapping samples",
+      );
+    }
     const stats = (k) => {
       const a = res.rows.map((t) => t[k]).sort((a, b) => a - b);
       return [a[Math.floor(a.length * 0.5)], a[a.length * 0.95 - 1], a.at(-1)];

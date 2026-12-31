@@ -38,7 +38,7 @@ export function makeRenderer(canvas) {
   scene.add(spark);
   const rocks = new RockDetail(scene, spark);
   r.setClearColor(0, 0);
-  const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const layer = new T.WebGLRenderTarget(1, 1, { depthBuffer: true });
   let monitorOrbit = false,
     monitorFlight = false,
     sprint = false;

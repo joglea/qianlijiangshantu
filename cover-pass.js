@@ -117,6 +117,36 @@ export function stonePass(renderer, spark, layer) {
     return;`,
     );
 
+  // Seed full-resolution depth only behind fully covered, near rock.
+  // The first two moments are premultiplied by coverage. Leave the whole
+  // front surface and at least 2.6 further orbit radii intact. Pixels
+  // at silhouettes and high-variance layers keep the normal blend.
+  const depthSeed = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: {
+        moments: zBuffer,
+        radius: occlusion,
+        lens: { value: new T.Vector2() },
+      },
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+      depthFunc: T.AlwaysDepth,
+      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: `uniform sampler2D moments; uniform vec2 radius,lens;
+    void main(){
+       vec4 h=texelFetch(moments,ivec2(gl_FragCoord.xy),0);
+       float m=h.r/max(.001,h.a);
+       float dev=sqrt(max(0.,h.g/max(.001,h.a)-m*m));
+       float depth=(m+max(2.6,16.*dev))*radius.y;
+       gl_FragDepth=h.a>=1. && m<1.55 && radius.x>=1.?
+         .5*(1.-lens.x+lens.y/max(.01,depth)):1.;
+    }`,
+    }),
+  );
+  depthSeed.frustumCulled = false;
+  mat.depthWrite = false;
   let enabled = false;
   return {
     ready: loaded,
@@ -152,11 +182,20 @@ export function stonePass(renderer, spark, layer) {
         spark.autoUpdate = false;
       }
       if (enabled) spark.material = mat;
+      const clear = renderer.autoClear;
+      mat.depthTest = occlusion.value.x >= 1;
+      if (mat.depthTest) {
+        const e = camera.projectionMatrix.elements;
+        depthSeed.material.uniforms.lens.value.set(e[10], e[14]);
+        renderer.render(depthSeed, camera);
+        renderer.autoClear = false;
+      }
       try {
         renderer.render(scene, camera);
       } finally {
         spark.material = primary;
         spark.autoUpdate = update;
+        renderer.autoClear = clear;
         zBuffer.value = null;
       }
     },
