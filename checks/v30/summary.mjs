@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-const root = "checks/v30/";
+const root = process.env.QIANLI_CHECK_DIR || "checks/v30/";
 const read = (path) =>
   JSON.parse(fs.readFileSync(root + path + ".json", "utf8"));
 const data = {};

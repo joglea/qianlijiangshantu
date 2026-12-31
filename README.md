@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第三十版
+# 千里江山图 · 入画　第三十一版
 
 ## 运行网页
 
@@ -11,6 +11,50 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第三十一版　背坡、山居和快转
+
+[网页首页](http://127.0.0.1:4188/) · [M-0801 背面](http://127.0.0.1:4188/?item=M-0801&angle=back) · [M-0801 侧坡](http://127.0.0.1:4188/forms.html?angle=side#M-0801) · [画面对照](checks/v31/第三十一版网页验收.html) · [验收汇总](checks/v31/summary.json) · [静态网页包](千里江山图-第三十一版-静态网页.zip)
+
+- **山体**　从每座山的已登记正面高斯中分别提取五组颜色，在山体坐标中沿脊线、凹槽和坡脚分布。分离山脊墨点与原有植被，按位置间断恢复岩色。正面图录继续按原卷登记，侧坡、背面设色和被遮挡的地形属于推演。
+- **建筑**　对有独立模型的建筑记录检查支撑，避免把建筑群和单体重复计算。根据实体底部和附近坡面采样，为 122 处配置岩托或木桩，原始高斯和动画索引保持不变。山坡起伏与木桩为补全推演，局部仍可见地形交界和遮挡。
+- **快转**　在较大山体内部离线提取内接球。在当前相机下逐块验证遮挡，只跳过被完整遮住的高斯分组。内接球只参与可见性计算。实际图像来自原三维高斯及着色器，画布尺寸不变。站定时在桌面端额外预取一座大山的源数据，不增加 GPU 显示预算。
+- **数据复建**　完整模型资源就位后，可用安装了 NumPy 和 SciPy 的 Python 环境运行 `interiors.py`、`foundations.py`、`pigments31.py` 生成对应 JSON。这些数据已提交，正常运行网页不需要 Python。
+- **复测条件**　下列测试从项目根目录运行，使用已构建的本地 4190 预览和 Chromium。计时应单独运行。快转比较需要先在第三十版上按相同顺序将 `timed` 改成 `baseline` 跑一次。原有设色比较使用第三十版的 `pigment-base/full.json`，墨线比较使用调整前的 `rim-old` 侧视图。本地截图、模型、压缩包和测试结果不提交到仓库。
+
+```powershell
+$env:QIANLI_CHECK_DIR = "checks/v31/"
+$env:TIMING = "1"
+node checks/v28/orbit.mjs timed 0906 0801 0803
+Remove-Item Env:\TIMING
+node checks/v31/perf.mjs timed
+node checks/v14/rapid.mjs mountain http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs falls http://127.0.0.1:4190/ --water --stress --falls
+node checks/v31/leads.mjs
+node checks/v30/start.mjs home 1200 --ring
+node checks/v30/start.mjs phone 390 --ring
+node checks/v29/sweep.mjs final
+node checks/v29/sweep.mjs final 390
+node checks/v29/sweep.mjs final 1200 0906
+node checks/v27/transition.mjs
+node checks/v29/peaks.mjs
+node checks/v31/colour.mjs final
+$env:STAGE = "rim-final"
+node checks/v29/peaks.mjs 0801 0803 0906 0507 0101
+Remove-Item Env:\STAGE
+node checks/v31/rims.mjs rim-final
+node checks/v31/houses.mjs houses
+node checks/v31/supports.mjs
+node checks/v20/flow.mjs
+node checks/v29/pivot.mjs
+node checks/v26/dolly.mjs
+node clearance11.mjs
+node checks/v27/summits.mjs
+$env:QIANLI_CHECK_DIR = "checks/v31/ui/"
+node check.mjs
+$env:QIANLI_CHECK_DIR = "checks/v31/"
+node checks/v30/summary.mjs
+```
 
 ## 第三十版　首屏与环视
 

@@ -84,13 +84,18 @@ try {
   await settle(p);
   assert((await state(p)).auto);
   await p.keyboard.press("o");
+  await p.waitForFunction(() => !window.review().auto);
+  // Compare the actual drag angle. Auto-orbit may have advanced by an
+  // arbitrary amount while the preceding frame's assets were loading.
+  const fromYaw = (await state(p)).yaw;
   await p.mouse.move(128, 300);
   await p.mouse.down();
   await p.mouse.move(1340, 305, { steps: 30 });
   await p.mouse.up();
   await settle(p);
   result.turn = await state(p);
-  assert(Math.abs(result.turn.yaw) > 4);
+  result.dragAngle = result.turn.yaw - fromYaw;
+  assert(Math.abs(result.dragAngle + (1212 * 5.4) / (900 * 1.55)) < 0.02);
   for (const [t, yaw, name] of [
     [8.5, 0, "bridge"],
     [8.5, -64, "bridge-side"],

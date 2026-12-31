@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const [label = "home", size = "1200"] = process.argv.slice(2);
 const width = +size,
   height = width < 600 ? 760 : 780,
-  folder = "checks/v30/" + label;
+  folder = (process.env.QIANLI_CHECK_DIR || "checks/v30/") + label;
 fs.mkdirSync(folder, { recursive: true });
 const b = await chromium.launch({
   channel: "chromium",
@@ -258,8 +258,17 @@ try {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "w" }));
     try {
       const t = performance.now();
-      while (performance.now() - t < 1400 || path.length < 15)
+      // A busy browser may submit 15 frames before the clamped camera
+      // clock has reached the physical dolly. Observe the actual end.
+      const finalFov = (2 * Math.atan(0.5 / 2.35) * 180) / Math.PI;
+      while (
+        performance.now() - t < 1400 ||
+        path.length < 15 ||
+        Math.abs(path.at(-1).fov - finalFov) > 0.05
+      ) {
+        if (performance.now() - t > 12000) break;
         path.push(await next());
+      }
     } finally {
       window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
     }
@@ -276,7 +285,8 @@ try {
     ),
   );
   const angles = [launch.before, ...launch.path].map((t) => t.fov);
-  assert(angles.at(-1) > angles[0] + 10);
+  assert(Math.abs(angles.at(-1) - 2*Math.atan(.5/2.35)*180/Math.PI)<.05,
+    "Flight lens did not settle "+JSON.stringify(angles.slice(-12)));
   for (let i = 1; i < angles.length; i++)
     assert(Math.abs(angles[i] - angles[i - 1]) < 4.5);
   const initial = recap[0];
