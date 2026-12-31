@@ -57,13 +57,33 @@ try {
     );
     await p.keyboard.press("h");
     await p.waitForTimeout(570);
+    let moving = false;
     const shot = async (t, mask = 15, tag = "") => {
       await p.evaluate(
-        async ([t, mask]) => {
+        async ([t, mask, moving]) => {
+          // GPU backpressure can skip several callbacks. Check actual
+          // draws, not elapsed vsyncs, before reading the compositor.
+          const first = window.review().frames,
+            start = performance.now();
           window.sampleWater(t, mask);
-          for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+          for (let i = 1; ; i++) {
+            await new Promise(requestAnimationFrame);
+            const { frames, motion } = window.review();
+            if (
+              i >= 4 &&
+              frames >= first + 3 &&
+              motion.gain === Number(moving) &&
+              Math.abs(motion.time - t) < 1e-4
+            )
+              break;
+            if (performance.now() - start > 5000)
+              throw Error(
+                "Water frame not presented " +
+                  JSON.stringify({ t, mask, moving, motion, first, frames }),
+              );
+          }
         },
-        [t, mask],
+        [t, mask, moving],
       );
       const bytes = await p.screenshot();
       if (tag)
@@ -78,6 +98,7 @@ try {
     };
     const off = await shot(0, 15, "still");
     await p.keyboard.press("m");
+    moving = true;
     const tick = 2.15,
       full = await shot(tick, 15, "active");
     const record = (out.views[id] = {
@@ -100,7 +121,8 @@ try {
     record.before = diff(zero, await shot(30 - 1 / 30));
     record.after = diff(zero, await shot(1 / 30));
     await p.keyboard.press("m");
-    record.reset = diff(off, await shot(0));
+    moving = false;
+    record.reset = diff(off, await shot(0, 15, "reset"));
     console.log(
       id,
       ...["water", "spray", "mist", "waves", "advance", "replay", "reset"].map(

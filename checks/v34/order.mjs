@@ -64,7 +64,20 @@ const display = {
   numSplats: count,
   extSplats: true,
 };
+// Model Spark's free list, including a defensive alias to the active
+// target. Only an unused GPU target may be returned to the driver.
+let releases = 0;
+const spare = {
+  target: {},
+  staticRanges: new Map(),
+  dispose() {
+    releases++;
+    this.target = null;
+  },
+};
+display.target = {};
 const spark = {
+  accumulators: [spare, display],
   display,
   current: display,
   activeSplats: count,
@@ -95,7 +108,11 @@ async function stable() {
   for (let i = 1; i < n; i++) assert(after[i] < after[i - 1]);
 }
 full();
+assert.equal(releases, 0);
 await stable();
+assert.equal(releases, 1);
+assert.equal(spare.staticRanges, null);
+assert(display.target);
 camera.matrixWorld.elements[12] += 0.00001;
 full();
 await stable();
@@ -112,6 +129,7 @@ spark.sorting = true;
 full();
 spark.sorting = false;
 await stable();
+assert.equal(releases, 1);
 camera.userData.fixedWater = false;
 full();
 console.log(
