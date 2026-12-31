@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import sharp from "sharp";
-const dir = "checks/v37/",
+const dir = process.env.QIANLI_CHECK_DIR || "checks/v37/",
   ref = dir + "switch";
 await build({
   build: { copyPublicDir: false, outDir: ref },

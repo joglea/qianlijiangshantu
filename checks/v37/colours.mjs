@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import sharp from "sharp";
 import assert from "node:assert/strict";
-const base = "checks/v37/final/",
+const root = process.env.QIANLI_CHECK_DIR || "checks/v37/",
+  base = root + "final/",
   pairs = [];
 for (const id of ["home-390", "home-1200", "0906-1200"]) {
   const sample = JSON.parse(fs.readFileSync(base + "turn-" + id + ".json"));
@@ -37,7 +38,7 @@ const result = {
   pairs,
 };
 console.log(result.n, result.worst, result.maxShift);
-fs.writeFileSync("checks/v37/colours.json", JSON.stringify(result, null, 2));
+fs.writeFileSync(root + "colours.json", JSON.stringify(result, null, 2));
 assert.equal(result.n, 35);
 assert(
   result.maxShift < 1 && result.worst.mae < 2,
