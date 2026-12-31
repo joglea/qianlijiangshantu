@@ -46,7 +46,7 @@ export function shot(time, aspect, cover = false) {
       Math.min(582, Math.max(508, 987 / aspect)),
       0,
       0,
-      19,
+      2.35,
     );
   else {
     arr[3] *= 1 + portrait * 0.17;

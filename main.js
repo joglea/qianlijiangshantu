@@ -92,10 +92,14 @@ async function init() {
     const s = state.flat ? proof : nav || shot(state.time, aspect, state.cover);
     const pose = { ...s, target: s.target.clone() };
     pose.flight = mode === "fly" && !state.flat;
+    // Opening the controls only changes the UI. Use the interactive
+    // orbit pose, terrain clearance and lens even before the first drag.
+    pose.scrollOrbit = state.cover && !state.flat && !pose.flight;
+    const opening = pose.scrollOrbit && !nav;
     // Keep the exact orbit selection until the first actual displacement.
     if (pose.flight && pose.handOff && !pose.context) pose.anchored = true;
     else pose.anchored = false;
-    if (nav && !state.flat && mode === "orbit") {
+    if (opening || (nav && !state.flat && mode === "orbit")) {
       Object.assign(pose, orbitPose(pose, atlas));
     }
     if (pose.objectId && !state.flat) {
@@ -118,13 +122,12 @@ async function init() {
         pose.buried = Math.max(pose.buried, clearance[pose.objectId] || 0);
       }
     }
-    pose.mist = nav ? $("mist").checked : undefined;
+    pose.mist = nav || opening ? $("mist").checked : undefined;
     pose.fineShore = $("fineShore").checked;
     pose.showEstimates = $("inkTrees").checked;
-    if (!state.flat && !nav) {
-      pose.canonical = state.cover;
-      pose.yaw += drift.x * (state.cover ? 0.01 : 0.019);
-      pose.tilt += drift.y * (state.cover ? 0.006 : 0.011);
+    if (!state.flat && !nav && !opening) {
+      pose.yaw += drift.x * 0.019;
+      pose.tilt += drift.y * 0.011;
     }
     return pose;
   }
@@ -250,7 +253,6 @@ async function init() {
     }
     if (m === mode && !state.flat) return;
     const s = snap();
-    s.canonical = false;
     const fromSky = state.overview;
     if (state.overview) {
       delete s.overview;
@@ -269,7 +271,7 @@ async function init() {
       delete s.handOff;
     } else {
       // Preserve a close-up's framing on entry into free flight.
-      if (!nav && !fromSky) s.radius = s.span * 1.92;
+      if (!nav && !fromSky && !s.scrollOrbit) s.radius = s.span * 1.92;
       else if (nav && !fromSky) s.dolly = nav.radius;
       if (s.objectId) {
         s.handOff = true;
@@ -896,7 +898,7 @@ async function init() {
     }
     const s = snap();
     shotNow = s;
-    const plan = atlas.plan(s, aspect, !!nav, state.flat);
+    const plan = atlas.plan(s, aspect, !!nav || s.scrollOrbit, state.flat);
     atlas.sync(plan, s.flight);
     atlas.trackOrbit(s, aspect);
     const currentEye = s.flight ? eyeAt(s) : null;
@@ -922,7 +924,7 @@ async function init() {
     state.meeting = atlas.meeting;
     fine.update(
       s,
-      nav && !state.flat && $("nibs").checked
+      (nav || s.scrollOrbit) && !state.flat && $("nibs").checked
         ? Array.from(atlas.keys, (k) => atlas.live.get(k).mesh)
         : [],
       s.objectId,
@@ -972,11 +974,11 @@ async function init() {
       requestAnimationFrame(tick);
       return;
     }
-    if (state.flat || state.cover) state.flowTime = 0;
-    else if (!nav) state.flowTime = state.time;
+    if (state.flat) state.flowTime = 0;
+    else if (!nav && !s.scrollOrbit) state.flowTime = state.time;
     else if (state.moving && !document.hidden && !panel.open && ready)
       state.flowTime = (state.flowTime + dt) % 30;
-    if (nav && state.waterSample !== undefined)
+    if ((nav || s.scrollOrbit) && state.waterSample !== undefined)
       state.flowTime = state.waterSample;
     const camera = setup(s, state);
     draw(
@@ -1193,36 +1195,18 @@ async function init() {
     }
   }
   await enter(params);
-  if (nav && !state.flat) {
+  if ((nav || state.cover) && !state.flat) {
     await terrainReady;
     state.meeting = atlas.meeting;
   }
-  const s = snap(),
-    plan = atlas.plan(s, aspect, !!nav, state.flat);
-  const preview =
-    state.cover && !nav && !state.flat
-      ? {
-          ...s,
-          canonical: false,
-          mist: $("mist").checked,
-          radius: s.span * 2.35,
-          yaw: -0.065,
-        }
-      : null;
-  const [, , orbit] = await Promise.all([
-    pigmentReady,
-    atlas.prepare(plan),
-    preview ? atlas.warmCover(preview, aspect) : null,
-  ]);
-  if (orbit) {
-    // Reserve the extended accumulator, compile the orbit materials and
-    // upload the first set of ridges while the scroll is still covered.
-    atlas.sync(orbit, false, true);
-    scene.updateMatrixWorld(true);
-    const camera = setup(preview, state);
-    await spark.update({ scene, camera });
-    draw(camera);
+  const s = snap();
+  async function initialPlan() {
+    if (s.scrollOrbit && !nav) return atlas.warmCover(s, aspect);
+    const plan = atlas.plan(s, aspect, !!nav, state.flat);
+    await atlas.prepare(plan);
+    return plan;
   }
+  const [plan] = await Promise.all([initialPlan(), pigmentReady]);
   atlas.sync(plan);
   scene.updateMatrixWorld(true);
   await spark.update({ scene, camera: setup(s, state) });
@@ -1256,7 +1240,9 @@ async function init() {
       flat: state.flat,
       overview: state.overview,
       auto,
-      eye: (state.flat || shotNow?.canonical ? ortho : cam).position.toArray(),
+      projection: state.flat ? "orthographic" : "perspective",
+      fov: cam.fov,
+      eye: (state.flat ? ortho : cam).position.toArray(),
       yaw: shotNow?.yaw,
       target: shotNow?.target.toArray(),
       span: shotNow?.span,

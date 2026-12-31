@@ -5,7 +5,7 @@ const base = process.env.QIANLI_URL || "http://127.0.0.1:4190/";
 const all = Object.keys(JSON.parse(fs.readFileSync("peaks.json"))).sort();
 const ids = process.argv.length > 2 ? process.argv.slice(2) : all;
 const out = { errors: [], records: {}, passed: false };
-const dir = "checks/v29/" + (process.env.STAGE || "final") + "/";
+const dir = (process.env.QIANLI_CHECK_DIR || "checks/v29/") + (process.env.STAGE || "final") + "/";
 fs.mkdirSync(dir, { recursive: true });
 const file = dir + (ids === all ? "full" : "sample") + ".json";
 const ref = process.env.QIANLI_REFERENCE_BUNDLE;

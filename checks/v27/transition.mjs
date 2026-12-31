@@ -121,6 +121,6 @@ try {
   await b.close();
 }
 fs.writeFileSync(
-  "checks/v27/transition.json",
+  (process.env.QIANLI_CHECK_DIR || "checks/v27/") + "transition.json",
   JSON.stringify({ passed: true, results }, null, 2),
 );

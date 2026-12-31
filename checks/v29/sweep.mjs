@@ -16,7 +16,7 @@ const b = await chromium.launch({
     "--disable-renderer-backgrounding",
   ],
 });
-const dir = "checks/v29/" + stage + "/";
+const dir = (process.env.QIANLI_CHECK_DIR || "checks/v29/") + stage + "/";
 fs.mkdirSync(dir, { recursive: true });
 const dest = dir + "turn-" + id + "-" + width;
 const errors = [];

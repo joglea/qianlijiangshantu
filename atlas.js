@@ -3,6 +3,7 @@ import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
 import { prepareRecords } from "./splat-pool";
+import { lensExtension } from "./lens.js";
 import { addCascades } from "./cascade";
 import { prepareStrata } from "./strata";
 import villages from "./catalog.json";
@@ -242,7 +243,11 @@ export class Atlas {
         !s.objectKey &&
         s.span < 60 &&
         !!s.mountain,
-      side = closeOrbit ? 1 : Math.abs(Math.sin(s.yaw));
+      // A shallow turn must not swap a bank or its trees for coarser
+      // records. Keep a symmetric fringe around the front survey. Only
+      // the residency bounds have a margin; camera and sort stay exact.
+      fringe = s.scrollOrbit && s.span >= 340 ? 0.08 : 0,
+      side = closeOrbit ? 1 : Math.max(fringe, Math.abs(Math.sin(s.yaw)));
     const x = s.target.x;
     const eyeX = x + Math.sin(s.yaw) * Math.cos(s.tilt) * s.radius;
     // A wide orbit pivots on the painting. The eye may be a thousand
@@ -259,8 +264,9 @@ export class Atlas {
       : free && !closeOrbit
         ? eyeX
         : x;
-    const focus = Math.min(under, x),
-      farEnd = Math.max(under, x);
+    const margin = Math.min(106, fringe * s.radius);
+    const focus = Math.min(under, x - margin),
+      farEnd = Math.max(under, x + margin);
     const request = new Map();
     const order = tiles
       .slice()
@@ -280,6 +286,7 @@ export class Atlas {
     }
     const eyeZ = s.target.z + Math.cos(s.yaw) * Math.cos(s.tilt) * s.radius;
     const eyeY = s.target.y + Math.sin(s.tilt) * s.radius;
+    const extension = lensExtension(s);
     const visiblePeaks = [];
     const approach = free && !flat && !s.canonical && !s.objectKey;
     // Ahead-of-camera GPU work must not change the visible set's ranking.
@@ -357,8 +364,8 @@ export class Atlas {
         const z = -ct * along - st * dy;
         const r = 0.5 * (Math.abs(sin) * w + Math.abs(cos) * d);
         const spread = 0.5 * (Math.abs(cos) * w + Math.abs(sin) * d);
-        const range = z + ct * r + Math.abs(st) * h * 0.5;
-        const height = (range * 0.5 * s.span) / s.radius;
+        const range = z + extension + ct * r + Math.abs(st) * h * 0.5;
+        const height = (range * 0.5 * s.span) / (s.radius + extension);
         const u = Math.abs(cos * dx - sin * dz) - spread;
         const v =
           Math.abs(ct * dy - st * along) - (Math.abs(st) * r + ct * h * 0.5);
@@ -485,7 +492,8 @@ export class Atlas {
       const closeTiles = tiles.filter(
         (t) =>
           Math.abs(under - t.x) < 368 ||
-          Math.abs(x - t.x) < Math.min(half + 170, 443),
+          Math.abs(x - t.x) <
+            Math.max(margin ? 368 + margin : 0, Math.min(half + 170, 443)),
       );
       for (const t of closeTiles) request.set("rock" + pad(t.i), t.x);
     }
@@ -556,6 +564,18 @@ export class Atlas {
     if (s.span >= 340) {
       for (const yaw of [-Math.PI / 2, Math.PI / 2])
         add(yaw, s.span, /^(arc|ridge|rock|far|join|flank|mist|distant)/);
+    }
+    // Between the front and the axial view a foreground spur can
+    // enter and leave a narrow frame without appearing at either end.
+    // Reserve both the grazing and the cropped survey in CPU memory.
+    if (s.scrollOrbit) {
+      for (let i = 0; i < 12; i++) {
+        const yaw = (i * Math.PI) / 6;
+        add(yaw, Math.max(582, s.span), /^(arc|ridge|near|rock)/);
+        add(yaw, 260, /^(arc|ridge|shore|rock|near|far)/);
+        add(yaw, 380, /^(arc|ridge|near|far)/);
+        add(yaw, 95, /^(arc|ridge|far)/);
+      }
     }
     this.closeTo = saved;
     this.reserve = { records, center: s.target.clone(), aspect };
@@ -824,14 +844,10 @@ export class Atlas {
       this.fetch(k, x, true).catch(() => this.predicted.delete(k));
     }
   }
-  sync(plan, flying = false, preview = false) {
+  sync(plan, flying = false) {
     this.requested = plan;
     const active = new Set(plan.keys());
-    if (
-      this.warm &&
-      !preview &&
-      ![...active].some((k) => k.startsWith("face"))
-    ) {
+    if (this.warm && ![...active].some((k) => k.startsWith("face"))) {
       for (const k of this.warm) {
         const row = this.live.get(k);
         if (row) row.used = performance.now() + 9000;

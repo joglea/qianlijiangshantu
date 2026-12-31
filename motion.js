@@ -192,7 +192,7 @@ export function animate(spark, mat, clock) {
    }
    if(endStroke && -viewCenter.z>1200.)return;
    bool refined=false;
-   if ((movementGain>.001 || banks>.001 || art>.001) && (!isOrthographic || detailPixels>0.) && -viewCenter.z < 3400.) {
+   if ((movementGain>.001 || banks>.001 || art>.001) && (!isOrthographic || detailPixels>0.) && -viewCenter.z < 3400.+projectionOffset) {
       // Preserve every splat in the selected interval, including crew.
       // Carry the near-field mask across an orbit-to-flight handoff.
       // Direct flight entries use their surveyed paths without a mask.

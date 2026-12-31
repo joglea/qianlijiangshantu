@@ -5,6 +5,7 @@ import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { flightOrder } from "./flight-order";
+import { lensExtension } from "./lens.js";
 import { stonePass } from "./cover-pass";
 import { viewOrder } from "./view-order";
 import { RockDetail } from "./rock-detail";
@@ -55,8 +56,7 @@ export function makeRenderer(canvas) {
     sceneInk: { value: layer.texture },
     grade: { value: 1 },
     study: { value: 0 },
-    cover: { value: 0 },
-    portrait: { value: 0 },
+    landscape: { value: 0 },
     fade: { value: 0 },
     clockS: { value: 0 },
   };
@@ -127,6 +127,7 @@ export function makeRenderer(canvas) {
     depthWash: { value: 0 },
     inspectScale: { value: 0 },
     detailPixels: { value: 0 },
+    projectionOffset: { value: 0 },
 
     registeredInk: { value: 0 },
     cellGain: { value: 0 },
@@ -145,7 +146,7 @@ export function makeRenderer(canvas) {
       "void main() {",
       "uniform bool scrollBounds;\n" +
         nibGLSL +
-        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; flat out float brushDensity; uniform sampler2D mineral,meeting; uniform float voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
+        "\nout vec3 brushWorld,rockLocal; flat out vec4 brushWeights; flat out float brushDensity; uniform sampler2D mineral,meeting; uniform float projectionOffset,voyage,distVeil,away,art,banks,depthWash,inspectScale,detailPixels,guardDepth,guardCore,sceneBlend,reverseGain,altitude;\nvoid main() {",
     )
     .replace(
       "vRgba = rgba;",
@@ -159,7 +160,18 @@ export function makeRenderer(canvas) {
      if((isOrthographic || actor==1u || actor==65533u || wp.y<2.)
          && (vv<0. || vv>580.))return;
    }
+   // bake.py uses H=max(0,(205-v)*.82) for the unpainted silk,
+   // with a second layer six units below. It is not a vertical cliff.
+   float canvasH=max(0.,(205.-vv)*.82);
+   float relief=.9143156*wp.y-canvasH;
+   bool silk = actor==1u && wp.z < -455. && relief < 1.7;
+   if(silk && away>.5) return;
    bool stone=actor==65534u || actor==65535u || actor==65531u || (actor==1u && wp.y>9.);
+   // Fog is a separate volume. Never punch through a rock simply
+   // because its centre lies beyond the focus or overlaps the silk.
+   bool solid = away>.5 && (stone || (actor==1u && wp.y>1.7));
+   if(solid && !chip && (actor==65534u || actor==65535u))
+      rgba.a+=.40*rgba.a*(1.-rgba.a);
    float density14=detailPixels/max(.15,-viewCenter.z);
    float macroInk=stone?reverseGain*smoothstep(3.,22.,density14):0.;
    if(macroInk>.001 && !splitBody && !endStroke){
@@ -210,8 +222,7 @@ export function makeRenderer(canvas) {
    float wet=(1.-smoothstep(.2,1.7,abs(wp.y)))*smoothstep(-420.,-180.,wp.z)*(actor==65534u?0.:1.);
    rgba.rgb+=art*wet*(.008*spray+.045*smoothstep(1.79,2.,spray))*vec3(1.,.89,.53);
    float veil=smoothstep(distVeil+450.,distVeil+1590.,-viewCenter.z);
-   float canvasH=max(0.,(205.-vv)*.82);
-   float outer=1.-smoothstep(1.7,6.,.9143156*wp.y-canvasH);
+   float outer=1.-smoothstep(1.7,6.,relief);
    float paper=(1.-smoothstep(-481.,-422.,wp.z))*outer*away*(actor==65534u?0.:1.);
    paper*=inspectScale;
    if(inspectScale>.001 && (actor==1u || vapor)){
@@ -219,9 +230,10 @@ export function makeRenderer(canvas) {
      // Blend its furthest edge into the parchment in close orbit views.
      paper=max(paper,(1.-smoothstep(-494.,-441.,wp.z))*outer*inspectScale*(1.-smoothstep(122.,223.,vv)));
    }
+   if(solid)paper=0.;
    if(paper>mix(.07,.98,inspectScale)) return;
    float soft=1.-smoothstep(-560.,-460.,wp.z);
-   rgba.rgb=mix(rgba.rgb,vec3(.766,.608,.395),away*art*soft*outer*(1.-smoothstep(-72.,228.,vv))*.76);
+   rgba.rgb=mix(rgba.rgb,vec3(.766,.608,.395),(solid?0.:away)*art*soft*outer*(1.-smoothstep(-72.,228.,vv))*.76);
    rgba.a*=1.-paper;
    // The scroll supplies frontal radiance. On the reverse slopes, carry a
    // blue-green wash across changes of pigment and vary it in world space.
@@ -234,7 +246,7 @@ export function makeRenderer(canvas) {
    // Only the continuous ground layers receive the regional mountain
    // wash. Their front registration includes blank silk between distant
    // peaks. When seen from behind this would wrap into broad ochre bands.
-   if(banks>.001 && (actor==1u || actor==65535u) && wp.y>9.) {
+   if(banks>.001 && (actor==65535u || actor==1u) && wp.y>9.) {
       float ledges=sin(wp.z*.084+wp.y*.149+ridge*2.+vein*.7);
       float y=wp.y+ridge*15.+vein*8.+ledges*4.;
       vec2 coord=vec2(wp.x-576.+ridge*17.,y)/vec2(13824.,288.);
@@ -243,37 +255,28 @@ export function makeRenderer(canvas) {
       float value=clamp(.96+1.28*(lum-.37)+.097*ridge+.066*vein+.038*ledges,.54,1.29);
       vec3 wash=swatch*value;
       float edge=banks*smoothstep(9.,52.,wp.y);
-      if(actor==1u) {
-         float blank=smoothstep(.0,.105,rgba.r-rgba.g);
-         float pigment=smoothstep(.09,.26,lum);
-         rgba.rgb=mix(rgba.rgb,wash,edge*(.54+.42*blank)*pigment);
-         rgba.a*=1.-edge*(.61+.16*blank);
-         // A few cells of the registered terrain bridge a depth jump.
-         // Their grazing rear projection can put a detached comb above
-         // a silhouette. Retain compact soil at roots and the front rays.
-         float major=max(scales.x,scales.y);
-         float thin=major/max(.02,min(scales.x,scales.y));
-         float stretched=smoothstep(1.02,1.58,major)*smoothstep(2.85,4.44,thin);
-         float grazing=smoothstep(.37,.84,banks)*smoothstep(54.,105.,wp.y);
-         rgba.a*=1.-grazing*stretched;
-      } else {
-         rgba.rgb=mix(rgba.rgb,wash,.66*edge);
-      }
+      // Buried ochre silk can appear on the cut of an inferred slope.
+      // Use a stable world-space mineral stain, retaining the ink lines.
+      float bare=smoothstep(.035,.137,rgba.r-rgba.g)*smoothstep(.25,.47,lum);
+      float bed=smoothstep(-235.,-55.,wp.z+ridge*22.);
+      float amount=actor==1u ? bare*(.05+.56*bed) : .66;
+      rgba.rgb=mix(rgba.rgb,wash,amount*edge);
    }
-   float rock=sourceFace?0.:away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
+   float rock=(sourceFace || actor==1u)?0.:away*smoothstep(20.,72.,wp.y)*smoothstep(.20,.32,scales.x)*(1.-outer);
    float gap=smoothstep(.019,.09,rgba.r-rgba.g);
    rgba.rgb=mix(rgba.rgb,hidden,rock*(.016+gap*.10));
    // Low mist softens the far bank in free views, where the orthographic
    // scroll gives no indication of the land beyond the water.
    float valley=(1.-smoothstep(-310.,15.,wp.z))*(1.-smoothstep(0.,54.,wp.y));
-   float closeEye=1.-smoothstep(1390.,2250.,distVeil);
+   float closeEye=solid?0.:1.-smoothstep(1390.,2250.,distVeil);
    rgba.rgb=mix(rgba.rgb,vec3(.615,.559,.392),art*closeEye*valley*.65);
    float shoreline=smoothstep(940.,1470.,wp.z)*(1.-smoothstep(.0,7.,abs(wp.y)));
    float highHaze=smoothstep(660.,1190.,wp.z);
    float tail=(1.-smoothstep(-458.,-186.,wp.z));
    float waterLine=max(highHaze,tail)*(1.-smoothstep(2.,19.,abs(wp.y)));
    float endView=smoothstep(distVeil+285.,distVeil+866.,-viewCenter.z)*(1.-altitude);
-   rgba.a*=1.-max(shoreline,art*away*max(waterLine,endView));
+   if(!solid){
+     rgba.a*=1.-max(shoreline,art*away*max(waterLine,endView));
    rgba.rgb=mix(rgba.rgb,vec3(.727,.633,.435),art*away*max(waterLine,endView)*.75);
    veil=max(veil,away*smoothstep(distVeil+95.,distVeil+864.,-viewCenter.z)*.82);
    rgba.rgb=mix(rgba.rgb,vec3(.674,.61,.469),min(.95,veil*.88)*art*(1.-altitude));
@@ -287,9 +290,10 @@ export function makeRenderer(canvas) {
       vec3 sky=mix(vec3(.55,.59,.49),vec3(.75,.66,.48),.54+.29*river);
       rgba.rgb=mix(rgba.rgb,sky,wash);
    }
+   }
    // Continuous tint across the contact of reverse rock surfaces. The
    // field stores only a scalar distance weight in a stack of Y slices.
-   if(!sourceFace && banks>.001 && wp.y>2. && wp.z> -720. && wp.z<546. && (actor==65534u || actor==65535u || actor==1u)){
+   if(!sourceFace && banks>.001 && wp.y>2. && wp.z> -720. && wp.z<546. && (actor==65534u || actor==65535u)){
       vec3 cell=clamp((wp-vec3(576.,0.,-720.))*.125,vec3(.0),vec3(1727.,46.999,159.));
       float row=floor(cell.y);
       vec2 a=(cell.xz+.5+vec2(1728.*mod(row,2.),160.*floor(row*.5)))/vec2(3456.,3840.);
@@ -300,7 +304,6 @@ export function makeRenderer(canvas) {
         float flake=sin(.61*wp.x+.32*wp.z-.44*wp.y+.63*vein+.35*rib);
         float bed=sin(wp.y*.255+wp.x*.17+wp.z*.114+1.21*rib+.35*vein);
         float g=smoothstep(.07,.975,seam+.052*bed+.048*vein)*banks*smoothstep(4.,25.,wp.y);
-        g*=1.-.91*smoothstep(distVeil+120.,distVeil+450.,-viewCenter.z);
         float fold=sin(.052*wp.x-.019*wp.z+.031*wp.y+1.9*ridge+.44*vein);
         float rim=sin(.033*wp.x+.061*wp.z+.093*wp.y+1.16*fold+.37*rib+.06*flake);
         float fracture=exp(-12.*rim*rim)*smoothstep(-.32,.36,rib+.4*vein);
@@ -419,11 +422,14 @@ export function makeRenderer(canvas) {
     order.stats.width = W;
     order.stats.height = H;
     u.pixel.value.set(1 / W, 1 / H);
-    u.portrait.value = +!!(W < H);
   }
   function setup(s, state) {
     const camera = state.flat || s.canonical ? ortho : cam;
-    eye(camera, s);
+    const offset = lensExtension(s);
+    const radius = s.radius + offset;
+    eye(camera, offset ? { ...s, radius } : s);
+    camera.userData.projectionOffset = offset;
+    mat.uniforms.projectionOffset.value = offset;
     monitorFlight = !!s.flight && !s.objectKey;
     const fast = state.fastTravel || 0;
     const direct =
@@ -499,10 +505,10 @@ export function makeRenderer(canvas) {
         ) *
         (1 - blend)
       : 0;
-    mat.uniforms.distVeil.value = s.radius;
+    mat.uniforms.distVeil.value = radius;
     mat.uniforms.detailPixels.value =
       (state.isolated || (camera === cam && s.mist !== undefined)) && !state.raw
-        ? (layer.height * s.radius) / Math.max(s.span, 0.001)
+        ? (layer.height * radius) / Math.max(s.span, 0.001)
         : 0;
     mat.uniforms.scrollBounds.value = !state.isolated;
     // A turn reveals different surfaces. It must never cross-fade the
@@ -514,9 +520,8 @@ export function makeRenderer(canvas) {
       !state.isolated &&
       !s.canonical &&
       s.mist !== undefined;
-    mat.uniforms.away.value = terrain
-      ? 1 - T.MathUtils.smoothstep(s.radius, 1500, 3200)
-      : 0;
+    u.landscape.value = terrain ? blend : 0;
+    mat.uniforms.away.value = terrain ? 1 : 0;
     mat.uniforms.infer16.value = state.tone !== "old";
     mat.uniforms.infer17.value =
       state.tone !== "old" && state.tone !== "previous";
@@ -530,12 +535,7 @@ export function makeRenderer(canvas) {
     mat.uniforms.banks.value =
       state.raw || state.flat || state.isolated || s.canonical
         ? 0
-        : blend *
-          mat.uniforms.away.value *
-          Math.max(
-            T.MathUtils.smoothstep(s.radius, 65, 165),
-            0.86 * T.MathUtils.smoothstep(s.target.y, 20, 68),
-          );
+        : blend * mat.uniforms.away.value;
     mat.uniforms.inspectScale.value = terrain
       ? blend * (direct ? 1 : 1 - T.MathUtils.smoothstep(s.span, 350, 720))
       : 0;
@@ -558,7 +558,6 @@ export function makeRenderer(canvas) {
           : 0;
     if (u.study.value && !s.objectKey)
       u.study.value = 1 - T.MathUtils.smoothstep(s.span, 69, 110);
-    u.cover.value = state.cover && s.canonical && !state.raw ? 1 : 0;
     u.fade.value = state.fade || 0;
     u.clockS.value =
       state.moving && !state.flat && !s.canonical

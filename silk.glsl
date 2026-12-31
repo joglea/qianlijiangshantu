@@ -2,7 +2,7 @@ precision highp float;
 varying vec2 tex;
 uniform sampler2D sceneInk;
 uniform vec2 pixel;
-uniform float grade,cover,portrait,fade,clockS,study;
+uniform float grade,landscape,fade,clockS,study;
 float noise(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -46,12 +46,14 @@ void main(){
  float clouds=.5*smoothNoise(uv*vec2(6,11))+.34*smoothNoise(uv*vec2(11,55))+.16*smoothNoise(uv*vec2(42,75));
  vec3 mist=mix(vec3(.72,.676,.503),vec3(.986,.854,.61),smoothstep(.13,.96,uv.y));
  mist+=.07*(clouds-.5);
- vec3 color=mix(c,mineral(c),grade);
+ // A stable silk ground behind the geometry. Do not lay a veil over
+ // the summits when the title is visible or the camera changes hands.
+ float top=smoothstep(.5,.98,uv.y+.054*(clouds-.5));
+ vec3 silk=mix(vec3(.735,.583,.351),vec3(.431,.409,.267),top);
+ silk+=.092*(clouds-.5)+.013*(smoothNoise(uv*vec2(163.,4.))-.5);
+ mist=mix(mist,silk,landscape);
+ vec3 color=mix(c,mineral(c),grade*(1.-.72*landscape));
  color=mix(mist,color,smoothstep(.0,.98,a.a));
- float canopy=smoothstep(.61,.99,uv.y)*(.6+.4*clouds);
- float empty=1.-smoothstep(.13,.415+portrait*.19,uv.x+.075*(clouds-.5));
- float halo=.85*empty*smoothstep(.12,.6,uv.y);
- color=mix(color,mist,cover*max(.77*canopy,halo*.93));
  color=mix(color,color*vec3(.65,.73,.75),grade*.46*(1.-smoothstep(0.,.46,uv.y)));
  color+=grade*(.034*weave+.004*sin(gl_FragCoord.y*2.8)+.004*sin(gl_FragCoord.x*2.1));
  color=mix(color,mist,fade);

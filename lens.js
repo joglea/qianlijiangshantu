@@ -5,6 +5,15 @@ const shoulder = (a, b, width) => {
   return Math.max(a, b) + (t * t) / (4 * width);
 };
 
+// Long focus at scroll scale keeps the painted registration. The optical
+// centre moves continuously towards the physical orbit as we approach.
+// Keep the survey pivot and navigation radius independent of this shift.
+export function lensExtension(s) {
+  if (!s.scrollOrbit) return 0;
+  const u = Math.max(0, Math.min(1, (s.span - 145) / 410));
+  return Math.min(10300, 16.65 * s.span) * u * u * (3 - 2 * u);
+}
+
 export function flightFloor(s, ground, x, z) {
   const local = Math.min(3.6, Math.max(0.68, s.span * 0.069));
   const margin = s.subjectSize ? local + (3.6 - local) * (s.context ?? 0) : 3.6;

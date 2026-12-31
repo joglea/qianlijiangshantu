@@ -92,7 +92,9 @@ vec3 cliffInk(vec3 c,vec4 w){
   // direction resolved, but limit anisotropy near silhouettes.
   float dx=max(px,length(dFdx(t))),dy=max(px,length(dFdy(t)));
   float pitch=min(px*1.57,sqrt(dx*dy));
-  float reach=smoothstep(.43,1.87,brushDensity);
+  // Let the registered colour carry the wide view. Resolve rock grain
+  // only as its spatial frequencies fit the projected footprint.
+  float reach=smoothstep(.75,3.75,brushDensity);
   // Only one broad lookup for overlapping layers in a wide view.
   vec4 base=facetAt(brushWorld,.039,pitch);
   float ink=dot(base,vec4(.142,.133,.141,.104));

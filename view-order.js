@@ -33,6 +33,8 @@ export function viewOrder(spark) {
       p = cam.projectionMatrix.elements;
     const kx = spark.clipXY / p[0],
       ky = spark.clipXY / p[5];
+    // Keep depth precision near the pivot even under the long opening lens.
+    const focus = 110 + (cam.userData?.projectionOffset || 0);
     const view = {
       eye: [e[12], e[13], e[14]],
       right: e.slice(0, 3),
@@ -48,7 +50,14 @@ export function viewOrder(spark) {
     }
     bin.fill(0);
     let used = 0;
-    for (const { node, base, count } of display.mapping) {
+    // Scene insertion order changes as zoom evicts and restores tiles.
+    // Break equal-depth ties in model order, keeping Spark's base addresses.
+    const batches = display.mapping
+      .slice()
+      .sort((a, b) =>
+        a.node.name < b.node.name ? -1 : a.node.name > b.node.name ? 1 : 0,
+      );
+    for (const { node, base, count } of batches) {
       const src = node.packedSplats?.packedArray;
       if (
         !src?.byteLength ||
@@ -77,7 +86,7 @@ export function viewOrder(spark) {
             const id = addresses[i],
               j = i * 3;
             const depth = z0 + a * xyz[j] + b * xyz[j + 1] + c * xyz[j + 2];
-            const k = depth > 0 ? ((levels * depth) / (depth + 110)) | 0 : 0;
+            const k = depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
             keys[next] = k;
             ids[next++] = base + id;
             bin[k]++;
@@ -89,7 +98,7 @@ export function viewOrder(spark) {
           const j = id * 8 + 2;
           const depth =
             z0 + a * half[h[j]] + b * half[h[j + 1]] + c * half[h[j + 2]];
-          const k = depth > 0 ? ((levels * depth) / (depth + 110)) | 0 : 0;
+          const k = depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
           keys[used] = k;
           ids[used++] = base + id;
           bin[k]++;
@@ -111,7 +120,7 @@ export function viewOrder(spark) {
           continue;
         const k = Math.max(
           0,
-          Math.min(levels - 1, ((depth * levels) / (depth + 110)) | 0),
+          Math.min(levels - 1, ((depth * levels) / (depth + focus)) | 0),
         );
         keys[used] = k;
         ids[used++] = base + i;

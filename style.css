@@ -61,16 +61,6 @@ main {
     #051410cc
   );
 }
-.intro main {
-  background: linear-gradient(
-    180deg,
-    #ffeace45,
-    transparent 17%,
-    transparent 63%,
-    #06151136 77%,
-    #031614de
-  );
-}
 button,
 input,
 a,
@@ -284,13 +274,6 @@ header button {
   width: 25px;
   margin-right: 0.2em;
 }
-.intro header {
-  color: #20271b;
-  text-shadow: 0 1px 4px #fff3cc44;
-}
-.intro header button:hover {
-  color: #843119;
-}
 .tools {
   gap: clamp(12px, 1.55vw, 32px);
 }
@@ -350,6 +333,8 @@ header button {
   align-items: flex-start;
   flex-direction: row;
   gap: 1.05vh;
+  filter: drop-shadow(0 0 5px #f5db9aa6);
+  transition: opacity .24s, visibility .24s;
   visibility: hidden;
   opacity: 0;
 }
