@@ -108,6 +108,32 @@ async function init() {
     if (pose.flight && pose.handOff && !pose.context) pose.anchored = true;
     else pose.anchored = false;
     if (opening || (nav && !state.flat && mode === "orbit")) {
+      // Forecast in the orbit controls' axes. Terrain clearance changes
+      // the effective pitch and radius nonlinearly, even on a level drag.
+      if (
+        nav &&
+        !pose.objectId &&
+        pose.span < 49 &&
+        shotNow?.target.equals(pose.target) &&
+        shotNow.span === pose.span &&
+        Number.isFinite(shotNow.axisTilt)
+      ) {
+        const yaw = pose.yaw - shotNow.yaw,
+          tilt = pose.tilt - shotNow.axisTilt;
+        if (
+          Math.abs(yaw) + Math.abs(tilt) > 1e-6 &&
+          Math.hypot(yaw, tilt) < 0.46
+        ) {
+          let nextYaw = pose.yaw,
+            nextTilt = pose.tilt;
+          pose.nextOrbit = [1, 2].map(() => {
+            nextYaw += yaw;
+            nextTilt = clamp(nextTilt + tilt, 0.045, 1.54);
+            const next = { ...pose, yaw: nextYaw, tilt: nextTilt };
+            return { yaw: nextYaw, ...orbitPose(next, atlas) };
+          });
+        }
+      }
       Object.assign(pose, orbitPose(pose, atlas));
     }
     if (pose.objectId && !state.flat) {

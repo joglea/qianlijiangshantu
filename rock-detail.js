@@ -1,5 +1,6 @@
 import { PackedSplats, SplatMesh } from "@sparkjsdev/spark";
-import { MathUtils } from "three";
+import { MathUtils, PerspectiveCamera } from "three";
+import { eye } from "./timeline";
 import { partition } from "./stone-cells";
 import { StoneForecast } from "./stone-forecast";
 import peaks from "./peaks.json";
@@ -182,23 +183,48 @@ export class RockDetail {
         // When retracing a turn, reuse geometry only for the same source
         // sequence and projection. Screen coordinates and colours are still
         // evaluated by Spark. Never display a predicted or nearby pose.
-        const stamp = [
-          ...job.meshes.map((m) => m.uuid),
-          view.ortho,
-          view.pixels,
-          view.budget,
-          ...[
-            ...view.eye,
-            ...view.right,
-            ...view.up,
-            ...view.back,
-            view.span,
-            view.tan,
-            view.aspect,
-          ].map((x) => x.toFixed(10)),
-        ].join("|");
+        const identify = (view) =>
+          [
+            ...job.meshes.map((m) => m.uuid),
+            view.ortho,
+            view.pixels,
+            view.budget,
+            ...[
+              ...view.eye,
+              ...view.right,
+              ...view.up,
+              ...view.back,
+              view.span,
+              view.tan,
+              view.aspect,
+            ].map((x) => x.toFixed(10)),
+          ].join("|");
+        const stamp = identify(view);
         const cached = this.patches.get(stamp);
         const stats = this.spark.orbitOrder;
+        const prepared = this.forecast.take(stamp);
+        if (!cached && s.nextOrbit && !ortho && same) {
+          const probe = (this.probe ??= new PerspectiveCamera());
+          for (const angle of s.nextOrbit) {
+            const next = { ...s, ...angle };
+            eye(probe, next);
+            const u = probe.matrixWorld.elements;
+            const predicted = {
+              ...view,
+              eye: probe.position.toArray(),
+              right: u.slice(0, 3),
+              up: u.slice(4, 7),
+              back: u.slice(8, 11),
+              tan: (0.5 * s.span) / next.radius,
+            };
+            const tag = identify(predicted);
+            if (!this.patches.has(tag))
+              this.forecast.plan(sources, job.meshes, view, old.view, stats, {
+                tag,
+                predicted,
+              });
+          }
+        }
         let result;
         if (cached) {
           this.patches.delete(stamp);
@@ -212,7 +238,18 @@ export class RockDetail {
           };
           stats.returns = (stats.returns || 0) + 1;
         } else {
-          result = partition(sources, job.view, destination);
+          if (prepared) {
+            destination.set(
+              new Uint8Array(prepared.buffer, 0, 16 * prepared.count),
+            );
+            result = {
+              ...prepared,
+              buffer: destination.buffer,
+              forecast: prepared.count,
+              reused: prepared.count,
+            };
+            stats.predicted = (stats.predicted || 0) + 1;
+          } else result = partition(sources, job.view, destination);
           if (this.patches.size >= (small ? 6 : 16))
             this.patches.delete(this.patches.keys().next().value);
           const { buffer, ...meta } = result;
@@ -223,7 +260,7 @@ export class RockDetail {
         }
         stats.reused = result.reused;
         stats.hits = (stats.hits || 0) + result.forecast;
-        if (!cached)
+        if (!cached && !s.nextOrbit)
           this.forecast.plan(
             sources,
             job.meshes,

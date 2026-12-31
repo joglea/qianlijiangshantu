@@ -115,7 +115,7 @@ export function stonePass(renderer, spark, layer) {
   });
   const history = probeHistory(
     cover,
-    (globalThis.innerWidth < 700 ? 0 : 128) * 1024 * 1024,
+    (globalThis.innerWidth < 700 ? 0 : 136) * 1024 * 1024,
   );
   renderer.domElement.addEventListener("webglcontextrestored", history.clear);
   const mask = primary.clone();

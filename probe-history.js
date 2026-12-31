@@ -74,7 +74,7 @@ export function probeHistory(source, limit) {
         clear();
         source.setSize(w, h);
       }
-      const size = Math.min(10, Math.floor(limit / (w * h * 8)));
+      const size = Math.min(12, Math.floor(limit / (w * h * 8)));
       const tag = size >= 3 && key(scene, camera, m, shell, radius);
       if (!tag) {
         clear();

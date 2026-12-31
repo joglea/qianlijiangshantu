@@ -1,37 +1,55 @@
-// Predict one step ahead, never display the prediction. Only object-local
-// paint and unquantised centres can enter the synchronous selection cache.
+// Two complete patches can be in flight on steady turns. Accept only
+// a match for the current view and source set. Unpredictable motion and
+// zooms keep the original parent-local geometry and pigment forecast.
 export class StoneForecast {
   constructor() {
     this.known = new Set();
+    this.pending = new Set();
+    this.ready = new Map();
   }
   clear() {
     this.worker?.terminate();
     this.worker = null;
     this.task = null;
+    this.pending.clear();
+    this.ready.clear();
     this.known.clear();
   }
-  plan(sources, meshes, view, old, stats) {
+  take(tag) {
+    const result = this.ready.get(tag);
+    this.ready.delete(tag);
+    return result;
+  }
+  plan(sources, meshes, view, old, stats, exact = null) {
     if (
       this.task ||
+      (exact
+        ? this.pending.size >= 2 ||
+          this.pending.has(exact.tag) ||
+          this.ready.has(exact.tag)
+        : this.pending.size > 0) ||
       this.disabled ||
       view.ortho ||
       typeof Worker === "undefined"
     )
       return;
-    const scale = old
-      ? Math.max(0.6, Math.min(1.42, view.span / old.span))
-      : 0.8;
-    const predicted = { ...view, span: view.span * scale };
-    for (const key of ["right", "up", "back"]) {
-      const v = view[key].map((x, i) => (old ? 2 * x - old[key][i] : x));
-      const norm = Math.hypot(...v);
-      if (norm > 1.18) return;
-      predicted[key] = v.map((x) => x / norm);
+    let predicted = exact?.predicted;
+    if (!predicted) {
+      const scale = old
+        ? Math.max(0.6, Math.min(1.42, view.span / old.span))
+        : 0.8;
+      predicted = { ...view, span: view.span * scale };
+      for (const key of ["right", "up", "back"]) {
+        const v = view[key].map((x, i) => (old ? 2 * x - old[key][i] : x));
+        const norm = Math.hypot(...v);
+        if (norm > 1.18) return;
+        predicted[key] = v.map((x) => x / norm);
+      }
+      const distance = view.span / (2 * view.tan);
+      predicted.eye = view.eye.map(
+        (x, i) => x + distance * (scale * predicted.back[i] - view.back[i]),
+      );
     }
-    const distance = view.span / (2 * view.tan);
-    predicted.eye = view.eye.map(
-      (x, i) => x + distance * (scale * predicted.back[i] - view.back[i]),
-    );
     try {
       if (!this.worker) {
         this.worker = new Worker(
@@ -60,8 +78,12 @@ export class StoneForecast {
         };
       });
       this.known = new Set(rows.map((s) => s.id));
-      this.task = sources;
-      this.worker.postMessage({ rows, view: predicted }, transfer);
+      if (exact) this.pending.add(exact.tag);
+      else this.task = sources;
+      this.worker.postMessage(
+        { rows, view: predicted, tag: exact?.tag },
+        transfer,
+      );
     } catch (e) {
       this.fail(e.message);
     }
@@ -71,8 +93,15 @@ export class StoneForecast {
     this.disabled = true;
     console.warn("Rock preview unavailable", reason);
   }
-  receive({ index, centres, paint, error }, stats) {
+  receive({ index, centres, paint, error, tag, result }, stats) {
     if (error) return this.fail(error);
+    if (tag) {
+      if (!this.pending.delete(tag)) return;
+      if (this.ready.size >= 2)
+        this.ready.delete(this.ready.keys().next().value);
+      this.ready.set(tag, result);
+      return;
+    }
     const task = this.task;
     this.task = null;
     if (!task) return;
