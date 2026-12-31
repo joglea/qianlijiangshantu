@@ -766,6 +766,13 @@ export class Atlas {
         }
       }
       this.closeTo = old;
+      // Negative times are actual full-detail requests on the forecast
+      // path. A nearby bounding box alone cannot spend retention space.
+      this.upcoming = new Set(
+        [...queueForDisplay]
+          .filter(([, score]) => score < 0)
+          .map(([key]) => key),
+      );
       this.onDeck = [...queueForDisplay]
         .sort((a, b) => a[1] - b[1])
         .map(([key]) => key);
@@ -907,7 +914,11 @@ export class Atlas {
         if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;
         const low = otherLevel(k);
         const n = peaks[k.slice(4)].count;
-        if (!plan.has(low) || n > reserve || !fits(k, low)) continue;
+        // On desktop let an impending peak borrow the previous ridge's
+        // grace allowance. Keep the joint 2.11M cap and the GPU row limit.
+        const credit =
+          !small && this.predictMoving && this.upcoming?.has(k) ? 420000 : 0;
+        if (!plan.has(low) || n > reserve + credit || !fits(k, low)) continue;
         reserve -= n;
         active.delete(low);
         active.delete("face" + k.slice(4));
