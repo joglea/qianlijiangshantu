@@ -551,6 +551,8 @@ export function makeRenderer(canvas) {
     camera.userData.sameFlightDepth =
       monitorFlight && !direct ? sameFlightDepth : null;
     camera.userData.terrainOrbit = monitorOrbit;
+    camera.userData.layeredRidge =
+      monitorOrbit && s.mountain === "peak0801" && Math.cos(s.yaw) < -0.45;
     camera.userData.detailOrbit = monitorOrbit && s.span < 45;
     const gridFlight =
       camera.userData.freeFlight &&

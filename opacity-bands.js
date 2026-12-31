@@ -4,6 +4,9 @@ import * as T from "three";
 // layered falls concentrate coverage in a smaller part of the draw.
 // Only the work split changes. The optical depth test stays identical.
 const defaultCuts = [0.55, 0.74, 0.87, 0.95];
+// High ridge overlaps at the back of M-0801 put most of the opaque
+// samples in the nearest quarter. Vary only the probe, never the alpha.
+const ridgeCuts = [0.76, 0.855, 0.924, 0.958];
 const waterfallCuts = {
   "V-0302": [0.68, 0.82, 0.883, 0.945],
   "V-0304": [0.68, 0.82, 0.883, 0.945],
@@ -139,10 +142,10 @@ export function opacityBands(
   const draw = (scene, camera, mode = "orbit") => {
     // Reset on every draw. Film scrubbing, free flight and static plates
     // must never inherit the rank profile from a previous waterfall.
-    const cuts =
-      mode === "water" && mat.uniforms.movementGain.value > 0
-        ? waterfallCuts[camera.userData.waterfallId]
-        : null;
+    let cuts;
+    if (mode === "water" && mat.uniforms.movementGain.value > 0)
+      cuts = waterfallCuts[camera.userData.waterfallId];
+    if (mode === "orbit" && camera.userData.layeredRidge) cuts = ridgeCuts;
     thresholds.value.fromArray(cuts ?? defaultCuts);
     const update = spark.autoUpdate,
       primary = spark.material,

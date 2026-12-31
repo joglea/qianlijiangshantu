@@ -2,7 +2,8 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { build } from "vite";
-const ref = "checks/v39/tuning";
+const shoulder = process.argv.includes("--ridge");
+const ref = shoulder ? "checks/v39/overlap" : "checks/v39/tuning";
 await build({
   build: { copyPublicDir: false, outDir: ref },
   logLevel: "warn",
@@ -11,6 +12,15 @@ await build({
       name: "sample-opacity-cost",
       enforce: "pre",
       transform(source, id) {
+        // A frozen camera would otherwise reuse the last rendered layer,
+        // so timer queries would not measure the selected probe profile.
+        if (shoulder && id.endsWith("/renderer.js")) {
+          assert(source.includes("      unchanged("));
+          return source.replace(
+            "      unchanged(",
+            "      false && unchanged(",
+          );
+        }
         if (!id.endsWith("/opacity-bands.js")) return;
         const anchor = "thresholds.value.fromArray(cuts ?? defaultCuts);";
         assert(source.includes(anchor));
@@ -30,14 +40,16 @@ const b = await chromium.launch({
     "--disable-renderer-backgrounding",
   ],
 });
-const ids = process.argv.slice(2);
+const ids = shoulder ? ["2", "4", "8"] : process.argv.slice(2);
 assert(ids.length, "Pass waterfall numbers, e.g. 0802 0404");
 const dir = process.env.QIANLI_CHECK_DIR || "checks/v39/";
 const out = {};
 try {
   for (const id of ids) {
     const page = await b.newPage({
-      viewport: { width: 860, height: 620 },
+      viewport: shoulder
+        ? { width: 1200, height: 780 }
+        : { width: 860, height: 620 },
       reducedMotion: "reduce",
     });
     const errors = [];
@@ -50,7 +62,10 @@ try {
         const path = new URL(r.request().url()).pathname;
         return r.fulfill({ path: ref + (path === "/" ? "/index.html" : path) });
       });
-    await page.goto("http://127.0.0.1:4190/?review&item=V-" + id);
+    await page.goto(
+      "http://127.0.0.1:4190/?review&item=" +
+        (shoulder ? "M-0801&angle=back" : "V-" + id),
+    );
     await page.waitForFunction(
       () =>
         window.review &&
@@ -62,7 +77,23 @@ try {
     );
     await page.keyboard.press("h");
     await page.waitForTimeout(480);
-    await page.keyboard.press("m");
+    if (shoulder) {
+      await page.mouse.move(600, 390);
+      for (let i = 0; i < 4; i++) {
+        await page.mouse.wheel(0, -155);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      const wait = () =>
+        page.waitForFunction(
+          () =>
+            !review().missing && !review().finePending && !review().rockPending,
+        );
+      await wait();
+      await page.mouse.down();
+      await page.mouse.move(600 + Number(id) * 22, 390, { steps: Number(id) });
+      await wait();
+      await page.waitForTimeout(450);
+    } else await page.keyboard.press("m");
     const r = await page.evaluate(async () => {
       const gl = document.getElementById("land").getContext("webgl2");
       const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
@@ -138,7 +169,10 @@ try {
     });
     assert.deepEqual(errors, []);
     out[id] = r;
-    fs.writeFileSync(dir + "cut-costs.json", JSON.stringify(out));
+    fs.writeFileSync(
+      dir + (shoulder ? "orbit-costs.json" : "cut-costs.json"),
+      JSON.stringify(out),
+    );
     console.log(id, JSON.stringify(r));
     await page.close();
   }
