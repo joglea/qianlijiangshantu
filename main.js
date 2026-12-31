@@ -126,7 +126,7 @@ async function init() {
         ) {
           let nextYaw = pose.yaw,
             nextTilt = pose.tilt;
-          pose.nextOrbit = [1, 2].map(() => {
+          pose.nextOrbit = [1, 2, 3].map(() => {
             nextYaw += yaw;
             nextTilt = clamp(nextTilt + tilt, 0.045, 1.54);
             const next = { ...pose, yaw: nextYaw, tilt: nextTilt };

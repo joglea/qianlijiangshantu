@@ -1,10 +1,10 @@
-// Two complete patches can be in flight on steady turns. Accept only
+// Three complete patches can be in flight on steady turns. Accept only
 // a match for the current view and source set. Unpredictable motion and
 // zooms keep the original parent-local geometry and pigment forecast.
 export class StoneForecast {
   constructor() {
     this.known = new Set();
-    this.pending = new Set();
+    this.pending = new Map();
     this.ready = new Map();
   }
   clear() {
@@ -24,7 +24,7 @@ export class StoneForecast {
     if (
       this.task ||
       (exact
-        ? this.pending.size >= 2 ||
+        ? this.pending.size >= 3 ||
           this.pending.has(exact.tag) ||
           this.ready.has(exact.tag)
         : this.pending.size > 0) ||
@@ -78,7 +78,7 @@ export class StoneForecast {
         };
       });
       this.known = new Set(rows.map((s) => s.id));
-      if (exact) this.pending.add(exact.tag);
+      if (exact) this.pending.set(exact.tag, sources);
       else this.task = sources;
       this.worker.postMessage(
         { rows, view: predicted, tag: exact?.tag },
@@ -95,16 +95,16 @@ export class StoneForecast {
   }
   receive({ index, centres, paint, error, tag, result }, stats) {
     if (error) return this.fail(error);
+    const task = tag ? this.pending.get(tag) : this.task;
+    if (!task) return;
     if (tag) {
-      if (!this.pending.delete(tag)) return;
-      if (this.ready.size >= 2)
+      this.pending.delete(tag);
+      if (this.ready.size >= 3)
         this.ready.delete(this.ready.keys().next().value);
       this.ready.set(tag, result);
-      return;
-    }
-    const task = this.task;
-    this.task = null;
-    if (!task) return;
+    } else this.task = null;
+    // Also retain the intrinsic child geometry. Even when a sharp turn
+    // invalidates the forecast, shared parents then need only a rebase.
     let n = 0;
     for (let i = 0; i < index.length; i += 4) {
       const { memory } = task[index[i]];
