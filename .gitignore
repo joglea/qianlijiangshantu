@@ -87,6 +87,9 @@ checks/v32/*
 !checks/v33/
 checks/v33/*
 !checks/v33/*.mjs
+!checks/v34/
+checks/v34/*
+!checks/v34/*.mjs
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs

@@ -40,9 +40,9 @@ export function shoulders(key, data, n) {
   const out = new Uint8Array(count * 16),
     xyz = new Uint16Array(out.buffer);
   const mid = 768 + Number(key.slice(-2)) * 384;
-  const a = axis(step * 0.48),
-    b = axis(step * 0.39),
-    c = axis(step * 0.93);
+  const a = axis(step * 0.49),
+    b = axis(step * 0.455),
+    c = axis(step * 1.38);
   let j = 0;
   for (let k = 0; k < cells.length; k++) {
     const i = cells[k] - 1;
@@ -65,10 +65,19 @@ export function shoulders(key, data, n) {
         (0.94 +
           0.14 * fold +
           0.09 * rib +
-          rise * (10.2 + 1.04 * fold + 0.54 * rib + 0.27 * fleck)),
+          rise * (7.2 + 1.04 * fold + 0.54 * rib + 0.27 * fleck)),
+    );
+    // Short mineral dabs on the exposed part of the bank. Keep their
+    // phase attached to the local rock, independent of the camera.
+    const grain = Math.sin(
+      0.95 * (x + mid) + 0.31 * z - 0.4 * y + 2.2 * rib + fold,
     );
     const light =
-      0.97 + 0.11 * rib + 0.09 * fleck + 0.0008 * (data[i + n] - 112);
+      0.97 +
+      0.11 * rib +
+      0.09 * fleck +
+      rise * (0.15 * grain + 0.08 * fleck) +
+      0.0008 * (data[i + n] - 112);
     out[j] = Math.round((89 + 17 * fold) * light);
     out[j + 1] = Math.round((112 + 6 * fold) * light);
     out[j + 2] = Math.round((91 - 10 * fold) * light);
@@ -76,14 +85,16 @@ export function shoulders(key, data, n) {
     xyz[j / 2 + 2] = DataUtils.toHalfFloat(x);
     xyz[j / 2 + 3] = DataUtils.toHalfFloat(y - 100 - sin * d);
     xyz[j / 2 + 4] = DataUtils.toHalfFloat(z - cos * d);
+    // Overlap along the depth of the cut, not across the rock. The
+    // raised shoulder previously exposed repeated gaps between ledges.
     // Tilt the long axis towards the registered ray, so the projected
     // footprint stays narrow at the silhouette. Octahedral axis = -X.
     out[j + 10] = 0;
     out[j + 11] = 128;
     out[j + 15] = Math.round(34 + rib * 6);
     out[j + 12] = a + Math.round(rise * 7);
-    out[j + 13] = b + Math.round(rise * 11);
-    out[j + 14] = c + Math.round(rise * 13);
+    out[j + 13] = b + Math.round(rise * 14);
+    out[j + 14] = c + Math.round(rise * 17);
     j += 16;
   }
   return out;
