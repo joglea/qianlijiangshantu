@@ -29,10 +29,12 @@ data.rotation = Object.fromEntries(
   Object.entries(timed).map(([id, t]) => [id, t.interval.slice(0, 3)]),
 );
 data.routes = ["mountain", "falls"].flatMap((key) => {
-  const r = read(key + "-rapid");
+  const run = (key === "mountain" && process.env.QIANLI_MOUNTAIN_RUN) || key;
+  const r = read(run + "-rapid");
   assert.equal(r.errors.length, 0);
   return r.tests.map(({ stats: s }) => ({
     key,
+    run,
     start: s.start,
     frames: s.draws,
     ms: s.ms,
