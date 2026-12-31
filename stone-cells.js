@@ -74,14 +74,16 @@ export function partition(sources, view) {
     if (src.buckets && !view.ortho) {
       const ids = src.buckets.ids;
       const picks = new Uint32Array(Math.ceil(bytes.length / 512));
-      const pad = 2.55 * 4.8 + 0.62;
+      // A broad brush in a distant bucket need not enlarge every
+      // selection cone. The final per-record checks below still apply.
+      const pad = src.buckets.pads ? null : 2.55 * 4.8 + 0.62;
       visibleBins(
         src.buckets,
         origin,
         { ...view, tan: tan * 1.38 },
         pad,
-        (start, end, near) => {
-          if (near * tan > 31 + pad) return;
+        (start, end, near, margin) => {
+          if (near * tan > 31 + margin) return;
           for (let i = start; i < end; i++) {
             const id = ids[i];
             if (id * 16 < bytes.length) picks[id >>> 5] |= 1 << (id & 31);

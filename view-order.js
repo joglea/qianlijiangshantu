@@ -83,14 +83,16 @@ export function viewOrder(spark) {
           b = -e[9],
           c = -e[10];
         let next = used;
+        const indices = ids,
+          depthKeys = keys;
         const append = (start, end) => {
           for (let i = start; i < end; i++) {
             const id = addresses[i],
               j = i * 3;
             const depth = z0 + a * xyz[j] + b * xyz[j + 1] + c * xyz[j + 2];
             const k = depth > 0 ? ((levels * depth) / (depth + focus)) | 0 : 0;
-            keys[next] = k;
-            ids[next++] = base + id;
+            depthKeys[next] = k;
+            indices[next++] = base + id;
             bin[k]++;
           }
         };

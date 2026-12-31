@@ -9,6 +9,7 @@ self.onmessage = ({ data: { id, records } }) => {
         packed.buckets.ids.buffer,
         packed.buckets.bounds.buffer,
         packed.buckets.xyz.buffer,
+        packed.buckets.pads.buffer,
       );
     self.postMessage({ id, packed }, transfer);
   } catch (error) {
