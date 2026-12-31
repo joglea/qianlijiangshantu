@@ -397,17 +397,19 @@ export function makeRenderer(canvas) {
       float warm=smoothstep(-.061,.052,rgba.r-rgba.g);
       float silkEdge=(actor==1u)?smoothstep(.12,.29,level)*(.22+.78*warm):1.;
       float contact=smoothstep(-280.,-175.,wp.z)*smoothstep(-.018,.08,rgba.r-rgba.g);
-      float rim=foot*((actor==1u)?.23*contact:.55+.37*warm);
-      float distant=cap*((actor==1u)?.60*smoothstep(76.,117.,wp.y):supplement?.82:.56);
+      float rim=foot*((actor==1u)?.41*contact:.89+.09*warm);
+      float distant=cap*((actor==1u)?.72*smoothstep(76.,117.,wp.y):supplement?.99:.65);
       float amount=max(rim,distant)*silkEdge;
       if(amount>.001){
         float bed=sin(.042*wp.x-.018*wp.y+.002*wp.z);
         float fold=sin(.078*wp.x+.041*wp.y+.006*wp.z+1.7*bed);
         vec3 low=mix(vec3(.354,.422,.306),vec3(.248,.409,.348),smoothstep(-.95,.74,bed+.39*fold));
-        vec3 highBed=vec3(.295,.412,.343)+vec3(-.014,.002,.015)*bed;
-        vec3 mineralBed=mix(low,highBed,cap);
+        // The inferred shoulder meets a slightly brighter shared bed.
+        // Match their low tones but keep the exposed ridge's own ink.
+        vec3 highBed=vec3(.295,.412,.343)+vec3(-.011,.002,.012)*bed+vec3(.029);
+        vec3 mineralBed=mix(low+vec3(supplement?.006:0.),highBed,cap);
         float dry=.985+.034*bed+.022*fold+.48*(level-.38);
-        float skyBed=.993+.016*bed+.009*fold+.11*(level-.38);
+        float skyBed=.993+.009*bed+.005*fold+.07*(level-.38);
         rgba.rgb=mix(rgba.rgb,mineralBed*mix(dry,skyBed,cap),banks*amount);
       }
    }
