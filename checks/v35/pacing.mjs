@@ -31,7 +31,7 @@ try {
   assert(!queue.ready());
   t += 16;
   ready = true;
-  assert(!queue.ready(), "allow a late waterfall frame to be presented");
+  assert(queue.ready(), "a completed late draw releases the next slot");
   t += 16;
   assert(queue.ready(), "resume on the next tick");
   queue.end(true, false, true, false);

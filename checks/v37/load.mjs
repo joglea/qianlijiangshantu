@@ -140,9 +140,22 @@ try {
       ]);
       await other.evaluate(() => {
         const start = performance.now();
-        const log = (window.activity = { n: review().frames, when: [], start });
+        const log = (window.activity = {
+          n: review().frames,
+          when: [],
+          start,
+          order: [],
+        });
         const tick = () => {
-          const n = review().frames;
+          const state = review(),
+            n = state.frames;
+          log.order.push([
+            +(performance.now() - start).toFixed(1),
+            n,
+            state.orderStats.blocked,
+            state.orderStats.depth,
+            +state.orderStats.age.toFixed(1),
+          ]);
           if (n !== log.n) {
             log.n = n;
             log.when.push(performance.now() - start);
@@ -210,7 +223,8 @@ try {
         let x = 600,
           y = 390;
 
-        const rows = [];
+        const rows = [],
+          warmup = [];
         for (let i = -10; i < n; i++) {
           index = i;
           c.dispatchEvent(
@@ -237,34 +251,34 @@ try {
             now = performance.now(),
             o = s.orbitOrder,
             g = s.orderStats;
-          if (i >= 0)
-            rows.push({
-              at: Date.now(),
-              dt: +(now - t).toFixed(2),
-              blocked: g.blocked - prev.blocked,
-              age: Math.round(g.age),
-              cpu: +clock33.sum.toFixed(1),
-              task: +clock33.long.toFixed(1),
-              sort: o.ms,
-              rock: o.chipMs ?? 0,
-              count: o.count,
-              visible: s.sortRecords,
-              capacity: s.sortCapacity,
-              active: o.active,
-              patch: s.rockCount,
-              returns: o.returns || 0,
-              parts: o.parts,
-              history: o.probeHits || 0,
-              ranks: o.rankHits || 0,
-              predicted: o.predicted || 0,
-              span: s.span,
-              eye: s.eye,
-            });
+          (i >= 0 ? rows : warmup).push({
+            at: Date.now(),
+            dt: +(now - t).toFixed(2),
+            blocked: g.blocked - prev.blocked,
+            age: Math.round(g.age),
+            cpu: +clock33.sum.toFixed(1),
+            task: +clock33.long.toFixed(1),
+            sort: o.ms,
+            rock: o.chipMs ?? 0,
+            count: o.count,
+            visible: s.sortRecords,
+            capacity: s.sortCapacity,
+            active: o.active,
+            patch: s.rockCount,
+            returns: o.returns || 0,
+            parts: o.parts,
+            history: o.probeHits || 0,
+            ranks: o.rankHits || 0,
+            predicted: o.predicted || 0,
+            span: s.span,
+            eye: s.eye,
+          });
         }
         return {
           w,
           h,
           rows,
+          warmup,
           samples: samples
             .filter(
               (row) =>
@@ -286,7 +300,9 @@ try {
     res.load = await work;
     res.continuousWater = stress && process.env.LIVE_WATER === "1";
     if (other) {
-      res.water = await other.evaluate(() => window.activity.when);
+      const flight = await other.evaluate(() => window.activity);
+      res.water = flight.when;
+      res.waterOrder = flight.order;
       await other.close();
       res.concurrent = res.water.filter(
         (v) =>
