@@ -9,9 +9,14 @@ const shoulder = (a, b, width) => {
 // centre moves continuously towards the physical orbit as we approach.
 // Keep the survey pivot and navigation radius independent of this shift.
 export function lensExtension(s) {
-  if (!s.scrollOrbit) return 0;
+  if (!s.scrollOrbit && !s.launch) return 0;
   const u = Math.max(0, Math.min(1, (s.span - 145) / 410));
-  return Math.min(10300, 16.65 * s.span) * u * u * (3 - 2 * u);
+  const offset = Math.min(10300, 16.65 * s.span) * u * u * (3 - 2 * u);
+  if (s.scrollOrbit) return offset;
+  // Interpolate inverse distance so perspective opens smoothly as
+  // the user begins flying. The collision eye stays on the dolly.
+  const t = s.launch * s.launch * (3 - 2 * s.launch);
+  return (offset * t * s.radius) / (s.radius + offset * (1 - t));
 }
 
 export function flightFloor(s, ground, x, z) {

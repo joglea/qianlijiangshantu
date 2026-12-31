@@ -91,11 +91,18 @@ async function init() {
   function snap() {
     const s = state.flat ? proof : nav || shot(state.time, aspect, state.cover);
     const pose = { ...s, target: s.target.clone() };
-    pose.flight = mode === "fly" && !state.flat;
+    // Switching controls alone must not move the optical centre.
+    pose.flight = mode === "fly" && !state.flat && nav?.launch !== 1;
     // Opening the controls only changes the UI. Use the interactive
     // orbit pose, terrain clearance and lens even before the first drag.
     pose.scrollOrbit = state.cover && !state.flat && !pose.flight;
     const opening = pose.scrollOrbit && !nav;
+    // Use the physical orbit axis for hover parallax as well. Capture
+    // that same axis on pointer down, including an off-centre grab.
+    if (opening) {
+      pose.yaw += drift.x * 0.004;
+      pose.tilt += drift.y * 0.003;
+    }
     // Keep the exact orbit selection until the first actual displacement.
     if (pose.flight && pose.handOff && !pose.context) pose.anchored = true;
     else pose.anchored = false;
@@ -265,6 +272,7 @@ async function init() {
     if (m === "orbit") {
       s.radius = s.dolly ?? 2.35 * s.span;
       s.tilt = s.axisTilt ?? s.tilt;
+      delete s.launch;
       delete s.dolly;
       delete s.axisTilt;
       delete s.flightStart;
@@ -273,6 +281,10 @@ async function init() {
       // Preserve a close-up's framing on entry into free flight.
       if (!nav && !fromSky && !s.scrollOrbit) s.radius = s.span * 1.92;
       else if (nav && !fromSky) s.dolly = nav.radius;
+      if (s.scrollOrbit && !fromSky) {
+        s.launch = 1;
+        s.inspectTerrain = false;
+      }
       if (s.objectId) {
         s.handOff = true;
         s.flightStart = eyeAt(s);
@@ -439,7 +451,7 @@ async function init() {
       s.target.y += dy * scale;
     } else {
       auto = false;
-      const old = cam.position.clone();
+      const old = s.launch ? eyeAt(s) : cam.position.clone();
       s.yaw -= (dx * 5.4) / Math.min(innerWidth * 1.2, innerHeight * 1.55);
       s.tilt = clamp(
         s.tilt + (dy * 3.2) / innerHeight,
@@ -831,9 +843,13 @@ async function init() {
       // Stay on the camera-local order after a drag or wheel gesture.
       // Sustained travel returns to Spark's pipelined, full-scene order.
       if (travelInput) nav.inspectTerrain = false;
-      move(dx * speed, dy * speed, dz * speed);
+      if (nav.launch && (travelInput || nav.inspectTerrain || nav.launch < 1)) {
+        nav.launch = Math.max(0, nav.launch - dt / 0.85);
+      }
+      if (nav.launch !== 1) move(dx * speed, dy * speed, dz * speed);
     }
-    drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
+    if (!state.cover || !active.size)
+      drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
   }
   // Downloaded buffers can still be one sort behind what Spark is
   // drawing. Check the active accumulator, not the scene graph alone.

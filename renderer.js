@@ -460,7 +460,12 @@ export function makeRenderer(canvas) {
         : 1
       : 0;
     mat.uniforms.altitude.value = s.flight
-      ? T.MathUtils.smoothstep(camera.position.y, 290, 650)
+      ? T.MathUtils.smoothstep(
+          camera.position.y - offset * Math.sin(s.tilt),
+          290,
+          650,
+        ) *
+        (1 - (s.launch || 0))
       : 0;
     if (state.meeting && !mat.uniforms.meeting.value) {
       const field = new T.DataTexture(

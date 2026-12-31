@@ -64,6 +64,9 @@ try {
     "restore",
     "dry",
     "back",
+    ...(process.argv.includes("--ring")
+      ? Array.from({ length: 12 }, (_, i) => "turn" + 30 * (i + 1))
+      : []),
   ]) {
     const result = await page.evaluate(async (step) => {
       const c = document.querySelector("#land"),
@@ -91,6 +94,16 @@ try {
       if (step === "handoff") {
         move(4);
         move(0);
+      }
+      if (step.startsWith("turn")) {
+        const angle = Number(step.slice(4));
+        const scale =
+          (Math.min(innerWidth * 1.2, innerHeight * 1.55) * Math.PI) /
+          (5.4 * 180);
+        for (let i = angle - 25; i <= angle; i += 5) {
+          move(i * scale);
+          if (i !== angle) await next();
+        }
       }
       if (step === "tiny") move(4);
       if (step === "zero") move(0);
@@ -227,6 +240,45 @@ try {
   }
   await page.mouse.up();
   await page.screenshot({ path: folder + "/after.jpg", quality: 93 });
+  // Transfer control at rest, then start moving. A launch should open
+  // the field of view progressively instead of stepping on the F key.
+  const launch = await page.evaluate(async () => {
+    const c = document.querySelector("#land");
+    async function next() {
+      const frame = review().frames;
+      while (review().frames === frame)
+        await new Promise(requestAnimationFrame);
+      const { eye, fov, mode, count } = review();
+      return { eye, fov, mode, count, w: c.width, h: c.height };
+    }
+    const before = await next();
+    document.getElementById("fly").click();
+    const idle = await next();
+    const path = [];
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "w" }));
+    try {
+      const t = performance.now();
+      while (performance.now() - t < 1400 || path.length < 15)
+        path.push(await next());
+    } finally {
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+    }
+    return { before, idle, path };
+  });
+  fs.writeFileSync(folder + "/launch.json", JSON.stringify(launch, null, 1));
+  assert.equal(launch.idle.mode, "fly");
+  assert.equal(launch.before.fov, launch.idle.fov);
+  assert.deepEqual(launch.before.eye, launch.idle.eye);
+  assert.equal(launch.before.count, launch.idle.count);
+  assert(
+    launch.path.every(
+      (t) => t.w === launch.before.w && t.h === launch.before.h,
+    ),
+  );
+  const angles = [launch.before, ...launch.path].map((t) => t.fov);
+  assert(angles.at(-1) > angles[0] + 10);
+  for (let i = 1; i < angles.length; i++)
+    assert(Math.abs(angles[i] - angles[i - 1]) < 4.5);
   const initial = recap[0];
   assert.equal(initial.mode, "story");
   assert.equal(recap[1].mode, "orbit");
@@ -240,7 +292,13 @@ try {
         row.w === initial.w &&
         row.h === initial.h,
     );
-    assert(row.n > 1000 && row.holes / row.n < 0.005);
+    assert(row.n > 1000 && row.holes / row.n < 0.005, row.step + " coverage");
+    if (row.step.startsWith("turn")) {
+      assert(Math.abs(row.yaw + Number(row.step.slice(4))) < 0.02);
+    } else {
+      assert.equal(row.clear, 0, row.step + " summit interior");
+      assert.equal(row.firstMissing, 0);
+    }
     assert(
       row.display.some((k) => /^(peak|arc|ridge)/.test(k)) &&
         !row.display.some((k) => k.startsWith("face")),
@@ -251,8 +309,8 @@ try {
       assert.equal(row.fov, initial.fov);
     }
     if (["handoff", "zero", "restore", "back"].includes(row.step)) {
-      assert(row.delta.mae < 0.4, row.step + " registration");
-      assert(row.active.mae < 0.4, row.step + " live");
+      assert(row.delta.mae < 0.01, row.step + " registration");
+      assert(row.active.mae < 0.01, row.step + " live");
     }
   }
 } finally {
