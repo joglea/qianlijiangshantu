@@ -436,7 +436,7 @@ export function makeRenderer(canvas) {
         : s.mist !== undefined && (!s.flight || s.span < 340));
     monitorOrbit = direct && !state.isolated && !s.flight;
     local.enable(direct && camera);
-    coverage.setup(direct, s.span, state.fit, s.radius);
+    coverage.setup(direct, s.span, state.fit, s.radius, s.mountain);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);
     sprint = fast > 0.5;

@@ -3,6 +3,7 @@
 // the smaller planes, clefts and chipped rims in 3D, including thickness.
 import { visibleBins, half as floats } from "./order-grid.js";
 import { DataUtils } from "three";
+import pressure from "./rock-pressure.json" with { type: "json" };
 const f = (val) => floats[val],
   h = DataUtils.toHalfFloat;
 const scale = Array.from({ length: 256 }, (_, i) =>
@@ -167,6 +168,9 @@ export function partition(sources, view) {
     const lo = next,
       ids = [];
     const { bytes, origin, half } = src;
+    // On an inferred face only, carry the painted split through the
+    // ellipsoids themselves. Its direction is fixed in the parent frame.
+    const pressureHere = front ? 0 : pressure[src.name] || 0;
     for (const [j, tier] of list) {
       ids.push(j / 16);
       // Cache intrinsic child centres and pigment, never the quantised
@@ -240,11 +244,21 @@ export function partition(sources, view) {
                 z + anchor[2] + frame[2] * a * u + frame[5] * b * v,
               );
           const facing = sign(frame[7] + 0.31 * frame[6] - 0.48 * frame[8]);
-          const shift =
+          let shift =
             (handed * (0.13 * facet + (rand() - 0.5) * 0.07) +
               0.19 * facing * shelf) *
               Math.min(a, b) +
             c * (rand() - 0.5) * 0.62;
+          const rock = level === 2 ? pressureHere : 0;
+          // Recess short dark cuts and lift the adjacent rock lip. Bound
+          // displacement by the smaller tangent radius, keep the body intact.
+          const lip = Math.max(0, 1 - Math.abs(split + 0.19) * 4.3);
+          if (rock)
+            shift +=
+              rock *
+              facing *
+              Math.min(a, b) *
+              (0.051 * lip - (cut ? 0.034 : 0));
           const base = next * 16;
           for (let q = 0; q < 3; q++) {
             const d = q === 0 ? x : q === 1 ? y : z;
@@ -260,6 +274,7 @@ export function partition(sources, view) {
           const tone =
             1 +
             0.225 * shelf +
+            rock * (0.078 * lip - (cut ? 0.039 : 0)) +
             ink * (0.82 * facet + 0.54 * (rand() - 0.5) + (cut ? -0.54 : 0.12));
           for (let q = 0; q < 3; q++)
             out[base + q] = clamp(

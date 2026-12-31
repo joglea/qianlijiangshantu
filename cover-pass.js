@@ -1,33 +1,43 @@
 import * as T from "three";
 import cliff from "./cliff-ink.glsl?raw";
 import pigment from "./pigment.glsl?raw";
+import pressure from "./rock-pressure.json" with { type: "json" };
 
-// A single 3D lookup volume serves all angles. Load it before the viewer
+// The 3D pigment fields serve all angles. Load them before the viewer
 // becomes interactive so the first zoom cannot change a pending wash.
 export function stonePass(renderer, spark, layer) {
   const primary = spark.material;
   const mat = primary.clone();
-  const map = new T.Data3DTexture(null, 128, 128, 128);
-  map.format = T.RGBAFormat;
-  map.wrapS = map.wrapT = map.wrapR = T.RepeatWrapping;
-  map.minFilter = T.LinearMipmapLinearFilter;
-  map.magFilter = T.LinearFilter;
-  map.generateMipmaps = true;
-  const loaded = fetch("./strata28.bin").then(async (r) => {
-    const data = new Uint8Array(await r.arrayBuffer());
-    if (!r.ok || data.length !== 128 ** 3 * 4)
-      throw Error("Incomplete stone pigment volume");
-    map.image.data = data;
-    map.needsUpdate = true;
-    renderer.initTexture(map);
-  });
+  function volume(url) {
+    const map = new T.Data3DTexture(null, 128, 128, 128);
+    map.format = T.RGBAFormat;
+    map.wrapS = map.wrapT = map.wrapR = T.RepeatWrapping;
+    map.minFilter = T.LinearMipmapLinearFilter;
+    map.magFilter = T.LinearFilter;
+    map.generateMipmaps = true;
+    const ready = fetch(url).then(async (r) => {
+      const data = new Uint8Array(await r.arrayBuffer());
+      if (!r.ok || data.length !== 128 ** 3 * 4)
+        throw Error("Incomplete stone pigment volume");
+      map.image.data = data;
+      map.needsUpdate = true;
+      renderer.initTexture(map);
+    });
+    return { map, ready };
+  }
+  const strata = volume("./strata28.bin"),
+    facets = volume("./facets29.bin");
+  const loaded = Promise.all([strata.ready, facets.ready]);
   const boost = { value: 0 },
+    inkLoad = { value: 0 },
     zBuffer = { value: null },
     occlusion = { value: new T.Vector2(0, 1) };
   mat.uniforms = {
     ...primary.uniforms,
-    strataField: { value: map },
+    strataField: { value: strata.map },
+    facetField: { value: facets.map },
     detailBoost: boost,
+    inkLoad,
     occlusion,
     zBuffer,
   };
@@ -46,8 +56,14 @@ export function stonePass(renderer, spark, layer) {
       ${marker}
       float gain=detailBoost*smoothstep(10.,35.,brushDensity);
       if(brushWeights.w>.48&&gain>.001){
-        vec3 body=rgba.rgb+gain*.24*(rgba.rgb-plain);
-        rgba.rgb=incise(body,rockLocal,1./max(1.,brushDensity),gain*1.28);
+        float shadow=1.-smoothstep(.16,.39,plain.g);
+        vec3 body=rgba.rgb+gain*(.24+inkLoad*(.33+.32*shadow))*(rgba.rgb-plain);
+        rgba.rgb=incise(body,rockLocal,1./max(1.,brushDensity),gain*(1.28+.2*inkLoad));
+        if(inkLoad>.001)rgba.rgb=rockCuts(rgba.rgb,plain,rockLocal,1./max(1.,brushDensity),gain*inkLoad);
+      }else if(brushWeights.w>.48&&brushDensity<20.){
+        rgba.rgb=flanks(brushWorld,rgba.rgb,brushDensity);
+      }else if(brushWeights.w<-.5&&detailBoost>.001){
+        rgba.rgb=sprigs(rgba.rgb,detailBoost*inkLoad);
       }`,
       )
     : compact
@@ -71,7 +87,10 @@ export function stonePass(renderer, spark, layer) {
         float amount=mix(1.,core/max(.38,share),smoothstep(.37,.67,share));
         weight=mix(1.,front*amount,occlusion.x);
       }
-      if(weight>.001)rgba.rgb+=weight*(cliffInk(rgba.rgb,brushWeights)-rgba.rgb);
+      if(weight>.001){
+        vec3 body=cliffInk(rgba.rgb,brushWeights);
+        rgba.rgb+=weight*(body-rgba.rgb);
+      }
    }else rgba.rgb=pigment(brushWorld,rgba.rgb,brushWeights);`,
         );
   const cover = new T.WebGLRenderTarget(1, 1, {
@@ -98,7 +117,8 @@ export function stonePass(renderer, spark, layer) {
   let enabled = false;
   return {
     ready: loaded,
-    setup(on, span, fit, radius) {
+    setup(on, span, fit, radius, mountain) {
+      inkLoad.value = pressure[mountain] ?? 0;
       const depth =
         on &&
         !solo &&
