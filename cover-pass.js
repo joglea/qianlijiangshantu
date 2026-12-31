@@ -187,7 +187,7 @@ export function stonePass(renderer, spark, layer) {
   let panoramic = false;
   let enabled = false;
   return {
-    ready: loaded,
+    ready: bands ? Promise.all([loaded, bands.ready]) : loaded,
     setup(on, span, fit, radius, mountain) {
       inkLoad.value = pressure[mountain] ?? 0;
       useShell.value = mountain === "peak0906";
@@ -239,9 +239,11 @@ export function stonePass(renderer, spark, layer) {
           spark.orbitOrder.probeHits = (spark.orbitOrder.probeHits || 0) + 1;
         zBuffer.value = target.texture;
       } else history.clear();
+      if (bands && camera.userData.freeFlight && !enabled)
+        return bands(scene, camera, "flight");
       if (panoramic) return bands(scene, camera);
       if (bands && camera.userData.fixedWater)
-        return bands(scene, camera, true);
+        return bands(scene, camera, "water");
       if (enabled) spark.material = mat;
       else if (camera.userData.waterfall) spark.material = spring;
       const clear = renderer.autoClear;

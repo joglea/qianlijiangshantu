@@ -54,6 +54,7 @@ async function init() {
   const fine = new Closeup(scene);
   const terrainReady = atlas.loadGround().catch(fail);
   const state = {
+    heightAt: (x, z) => atlas.height(x, z),
     time: clamp(Number(params.get("t")) || 0, 0, 30),
     cover: !params.has("t"),
     flat: false,

@@ -32,7 +32,18 @@ export default defineConfig({
         const block = "this.ensureGenerate({ maxSplats });";
         if (source.split(block).length !== 2)
           this.error("Check the Spark 2.4 generator contract");
+        // Preserve Spark's generator/version checks and every sort on a
+        // camera turn. Suppress only a pure side-step on a full depth list.
+        const moved =
+          "center.distanceTo(this.sortedCenter) > .001 || dir.dot(this.sortedDir) < .999";
+        if (source.split(moved).length !== 2)
+          this.error("Check the Spark 2.4 flight camera contract");
         const code = source
+          .replace(
+            moved,
+            `(${moved}) &&
+          (this.sortRadial !== false || !camera.userData.sameFlightDepth?.(center,dir,this.sortedCenter,this.sortedDir))`,
+          )
           .replace(
             block,
             `

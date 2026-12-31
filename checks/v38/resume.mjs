@@ -28,6 +28,21 @@ try {
   done = true;
   t += 24;
   assert(q.ready());
+  q.end(true, true);
+  t += 60;
+  assert(q.ready());
+  q.end(true, true);
+  done = false;
+  t += 23;
+  assert(
+    !q.ready(),
+    "do not pair two expensive submissions at the start of a sprint",
+  );
+  t += 17;
+  assert(q.ready(), "still permit overlap after a measured lead");
+  q.end(true, true);
+  t += 110;
+  assert(!q.ready(), "never admit a third pending frame after a slow start");
   console.log("Late waterfall resumes immediately, single submission retained");
 } finally {
   globalThis.performance = clock;

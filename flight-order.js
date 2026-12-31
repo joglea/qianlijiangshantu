@@ -1,8 +1,49 @@
+// Spark's non-radial metric is dot(center - eye, axis) + 100. A strafe
+// parallel to the image plane leaves it unchanged, including its bias.
+// Compare to the last sorted pose to avoid accumulating rounding errors.
+export function sameFlightDepth(eye, axis, sortedEye, sortedAxis) {
+  if (axis.distanceToSquared(sortedAxis) > 1e-24 || axis.lengthSq() < 0.99)
+    return false;
+  const axial =
+    (eye.x - sortedEye.x) * axis.x +
+    (eye.y - sortedEye.y) * axis.y +
+    (eye.z - sortedEye.z) * axis.z;
+  return Math.abs(axial) < 1e-7;
+}
+
+// Estimate only whether the extra full-resolution optical pass pays off.
+// This never culls a Gaussian. The view-space depth test is still based
+// on the exact projected alpha, including the current animation frame.
+export function overlapsRelief(p, eye, aspect, heightAt) {
+  const c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw);
+  if (c >= 0 || !heightAt) return false;
+  const cos = Math.cos(p.tilt),
+    sin = Math.sin(p.tilt);
+  for (let i = 1; i <= 7; i++) {
+    const distance = (i * p.radius) / 5;
+    const x = eye.x - distance * cos * s,
+      z = eye.z - distance * cos * c;
+    const half = (i * p.span) / 10,
+      floor = eye.y - distance * sin - half;
+    const dx = half * aspect * 0.74 * c,
+      dz = half * aspect * 0.74 * s;
+    if (
+      heightAt(x, z) >= floor ||
+      heightAt(x + dx, z - dz) >= floor ||
+      heightAt(x - dx, z + dz) >= floor
+    )
+      return true;
+  }
+  return false;
+}
+
 // WebGL submissions are asynchronous. Bound the backlog before and during a sprint,
 // without a blocking finish or a synchronous GPU timer read.
 export function flightOrder(gl) {
   const queue = [];
   let sprint = false,
+    relief = false,
     orbit = false,
     subject = false,
     steadyWater = false;
@@ -39,6 +80,7 @@ export function flightOrder(gl) {
       // long loads so one slow frame cannot inflate subsequent allowances.
       if (period >= 4 && period <= 24) cadence += (period - cadence) * 0.25;
       if (queue.length === 0) return true;
+      const previousDepth = queue.length;
       retire();
       // A passed fence already releases the completed draw. A second
       // hold here used to skip another 1–2 callbacks after a slow frame.
@@ -70,6 +112,20 @@ export function flightOrder(gl) {
         stats.blocked++;
         return false;
       }
+      if (
+        sprint &&
+        relief &&
+        queue.length === 1 &&
+        stats.age > 34 &&
+        (previousDepth === 1 || stats.age > 3 * cadence + 0.1)
+      ) {
+        // Once a pass takes two ticks, prevent consecutive start-up
+        // submissions from emptying both slots ahead of a slow frame.
+        const gap = Math.min(55, Math.max(1.75 * cadence, 0.6 * stats.age));
+        if (now - queue[0].time >= gap) return true;
+        stats.blocked++;
+        return false;
+      }
       const credit = sprint
         ? cadence * 0.8 * Math.min(1, Math.max(0, (118 - stats.age) / 54))
         : 0;
@@ -82,7 +138,15 @@ export function flightOrder(gl) {
       stats.blocked++;
       return false;
     },
-    end(enabled, fast, local = false, focus = false, steady = false) {
+    end(
+      enabled,
+      fast,
+      local = false,
+      focus = false,
+      steady = false,
+      heavy = true,
+    ) {
+      relief = heavy;
       steadyWater = steady;
       subject = focus;
       orbit = local;
@@ -93,7 +157,7 @@ export function flightOrder(gl) {
         queue.push({ sync, time: performance.now() });
         stats.issued++;
         // Expose the fence to the driver while CPU work is in progress.
-        if (orbit || steady) gl.flush?.();
+        if (orbit || steady || fast) gl.flush?.();
       }
     },
   };

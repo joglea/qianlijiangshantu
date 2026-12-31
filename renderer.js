@@ -5,7 +5,7 @@ import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
 import { stillLayer } from "./still-layer.js";
-import { flightOrder } from "./flight-order";
+import { flightOrder, sameFlightDepth, overlapsRelief } from "./flight-order";
 import { lensExtension } from "./lens.js";
 import { subjectOrder } from "./subject-order.js";
 import { stonePass } from "./cover-pass";
@@ -513,6 +513,15 @@ export function makeRenderer(canvas) {
         ? !!s.mountain
         : s.mist !== undefined && (!s.flight || s.span < 340));
     monitorOrbit = direct && !state.isolated && !s.flight;
+    // Rear views see overlapping shells. A frontal flight generally
+    // gains too little coverage to justify a second geometry pass.
+    camera.userData.freeFlight = monitorFlight && !direct;
+    camera.userData.route =
+      monitorFlight &&
+      !direct &&
+      overlapsRelief(s, camera.position, camera.aspect, state.heightAt);
+    camera.userData.sameFlightDepth =
+      monitorFlight && !direct ? sameFlightDepth : null;
     camera.userData.terrainOrbit = monitorOrbit;
     camera.userData.detailOrbit = monitorOrbit && s.span < 45;
     local.enable(direct && camera);
@@ -690,6 +699,7 @@ export function makeRenderer(canvas) {
       monitorOrbit,
       monitorSubject,
       camera.userData.compactWater === true,
+      camera.userData.route,
     );
     if (band) {
       // Parallel orthographic cameras share the depth ordering.
