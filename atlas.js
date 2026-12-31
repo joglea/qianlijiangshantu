@@ -563,7 +563,10 @@ export class Atlas {
       if (
         !request.has("near" + id) &&
         !request.has("shore" + id) &&
-        dist < half + 490 + (free ? side * 1080 : 0)
+        // A one-eighth tile lead covers the first step without loading
+        // a trailing bank that would immediately force a full remap.
+        dist <
+          half + 490 + (free ? Math.max(side * 1080, rearFlight ? 48 : 0) : 0)
       )
         request.set("far" + id, t.x);
     }
@@ -987,7 +990,11 @@ export class Atlas {
       let reserve = small ? 1030000 : 1690000;
       for (const k of this.onDeck || []) {
         if (!this.predictMoving && !this.warmNear?.has(k)) continue;
-        if (!k.startsWith("peak") || !this.live.has(k) || plan.has(k)) continue;
+        // A full model can already be the fallback for a requested
+        // ridge that is still in transit. Its padded rows were charged
+        // once above and it is already part of the visible set.
+        if (!k.startsWith("peak") || !this.live.has(k) || active.has(k))
+          continue;
         const low = otherLevel(k);
         const n = peaks[k.slice(4)].count;
         // On desktop let an impending peak borrow the previous ridge's
