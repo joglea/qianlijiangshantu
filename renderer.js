@@ -643,6 +643,7 @@ export function makeRenderer(canvas) {
       sprint,
       monitorOrbit,
       monitorSubject,
+      camera.userData.compactWater === true,
     );
     if (band) {
       // Parallel orthographic cameras share the depth ordering.

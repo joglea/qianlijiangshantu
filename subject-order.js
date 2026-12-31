@@ -150,6 +150,7 @@ export function subjectOrder(spark, layer) {
     before.apply(this, args);
     const [renderer, , camera] = args;
     if (renderer.getRenderTarget() !== layer) return;
+    camera.userData.compactWater = false;
     const p = camera.projectionMatrix.elements;
     if (
       !camera.userData.fixedWater ||
@@ -169,6 +170,7 @@ export function subjectOrder(spark, layer) {
     }
     if (!matches(cache, camera)) return prepare(camera);
     if (cache.count) {
+      camera.userData.compactWater = true;
       this.uniforms.ordering.value = texture;
       this.geometry.instanceCount = cache.count;
     }

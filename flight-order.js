@@ -4,7 +4,8 @@ export function flightOrder(gl) {
   const queue = [];
   let sprint = false,
     orbit = false,
-    subject = false;
+    subject = false,
+    steadyWater = false;
   let cadence = 1000 / 60,
     previousTick;
   const stats = {
@@ -51,11 +52,22 @@ export function flightOrder(gl) {
       // A full scene rendered for a selected moving subject can fill
       // the GPU queue even with an idle camera. Keep only one in
       // flight once the measured completion time exceeds two ticks.
-      if (subject && stats.age > 34) {
+      // A stationary waterfall has no next camera sort to overlap.
+      // Leave it a single in-flight draw. The full-rate animation clock
+      // continues advancing while another tab uses the same GPU.
+      if (steadyWater || (subject && stats.age > 34)) {
         stats.blocked++;
         return false;
       }
-      if (orbit && queue.length === 1) return true;
+      if (orbit && queue.length === 1) {
+        // A second submission normally overlaps the CPU sort. Under
+        // sustained pressure, avoid submitting a pair on adjacent ticks.
+        // A signalled fence always bypasses this spacing rule above.
+        const gap = Math.min(3 * cadence, Math.max(0, (stats.age - 96) * 0.48));
+        if (now - queue[0].time >= gap) return true;
+        stats.blocked++;
+        return false;
+      }
       const credit = sprint
         ? cadence * 0.8 * Math.min(1, Math.max(0, (118 - stats.age) / 54))
         : 0;
@@ -68,7 +80,8 @@ export function flightOrder(gl) {
       stats.blocked++;
       return false;
     },
-    end(enabled, fast, local = false, focus = false) {
+    end(enabled, fast, local = false, focus = false, steady = false) {
+      steadyWater = steady;
       subject = focus;
       orbit = local;
       sprint = fast;
