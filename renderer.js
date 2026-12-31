@@ -7,6 +7,7 @@ import mineral from "./mineral.json";
 import { stillLayer } from "./still-layer.js";
 import { flightOrder } from "./flight-order";
 import { lensExtension } from "./lens.js";
+import { subjectOrder } from "./subject-order.js";
 import { stonePass } from "./cover-pass";
 import { viewOrder } from "./view-order";
 import { RockDetail } from "./rock-detail";
@@ -398,6 +399,7 @@ export function makeRenderer(canvas) {
     );
   const movement = animate(spark, mat, u.clockS);
   const local = viewOrder(spark);
+  subjectOrder(spark, layer);
   const coverage = stonePass(r, spark, layer);
   spark.orbitOrder = local.stats;
   const order = flightOrder(r.getContext());
@@ -468,6 +470,12 @@ export function makeRenderer(canvas) {
     monitorOrbit = direct && !state.isolated && !s.flight;
     camera.userData.terrainOrbit = monitorOrbit;
     local.enable(direct && camera);
+    camera.userData.waterfall =
+      !camera.isOrthographicCamera &&
+      !state.raw &&
+      !!s.objectKey &&
+      !!s.objectId?.startsWith("V-");
+    camera.userData.fixedWater = camera.userData.waterfall && !s.flight;
     coverage.setup(direct, s.span, state.fit, s.radius, s.mountain);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
     spark.minAlpha = T.MathUtils.lerp(fullAlpha, 4 / 255, fast);

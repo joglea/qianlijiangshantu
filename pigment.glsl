@@ -65,7 +65,7 @@ float chisel(vec3 q, float grit, float cover, float pitch){
   float lip=smoothstep(-.21,-.05,gap)*(1.-openFace);
   return (.14*face+.062*shelf)+dry*(.112*ledge-.168*lip+.049*(openFace-.5));
 }
-#ifndef ORBIT_STONE
+#if !defined(ORBIT_STONE) && !defined(CASCADE_VIEW)
 vec3 brokenWash(vec3 p,vec3 c,float small,float pitch){
   // Independent, orthogonal bases for the cut and the deposited pigment.
   // Only the broad wash follows gravity. The finer grains are equiaxed.
@@ -361,6 +361,8 @@ vec3 stoneInk(vec3 p,vec3 c,float small,float pitch) {
 // At intermediate projection scales the ledge, split and fibre are
 // resolved but the finer chips are subpixel. Keep the same world axes and
 // wash as the close brush, without evaluating the subpixel octaves.
+#endif
+#ifndef ORBIT_STONE
 vec3 ridgeWash(vec3 p,vec3 c,vec4 w) {
   vec3 r=mat3(2.,2.,-1., -2.,1.,-2., -1.,2.,2.)*p/3.;
   vec3 s=mat3(1.,-2.,2., 2.,2.,1., -2.,1.,2.)*p/3.;
@@ -392,6 +394,28 @@ vec3 ridgeWash(vec3 p,vec3 c,vec4 w) {
   return max(vec3(0.),c+w.x*pressure*(mark+vec3(.043,.016,-.017)*wash));
 }
 #endif
+#ifdef CASCADE_VIEW
+uniform highp sampler3D strataField;
+uniform highp sampler3D facetField;
+// Same 16-unit origin and filtered mineral volumes as the orbit pass.
+// The longer strokes still come from the original ridgeWash.
+float cascadeStone(vec3 t, float pitch) {
+  float ink=0.;
+  if(brushDensity>24.){
+    vec4 a=textureLod(strataField,t.zxy*.875,max(0.,log2(108.5*pitch)))-.5;
+    ink+=smoothstep(24.,48.,brushDensity)*dot(a,vec4(.255,.235,.22,.167));
+    if(brushDensity>54.){
+      vec4 b=textureLod(facetField,t.yzx*2.125,max(0.,log2(210.*pitch)))-.5;
+      ink+=smoothstep(54.,110.,brushDensity)*dot(b,vec4(.245,.18,.164,.15));
+      if(brushDensity>127.){
+        vec4 d=textureLod(facetField,t*6.375,max(0.,log2(631.*pitch)))-.5;
+        ink+=smoothstep(127.,225.,brushDensity)*dot(d,vec4(.203,.18,.16,.156));
+      }
+    }
+  }
+  return ink;
+}
+#endif
 vec3 pigment(vec3 p,vec3 c,vec4 w){
   // Below a few pixels per unit only the broad wash can be resolved.
   float rush=1.-smoothstep(6.,10.,brushDensity);
@@ -406,7 +430,14 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
     rapid=max(vec3(0.),c+w.x*(.136*wash+.096*nick-.077*ink+.009));
     if(rush>=.999)return rapid;
   }
-#ifndef ORBIT_STONE
+#ifdef CASCADE_VIEW
+  if(w.w>.48 && w.x>.005){
+    float px=1./max(.001,brushDensity);
+    float pitch=min(px*1.57,sqrt(max(px,length(dFdx(rockLocal)))*max(px,length(dFdy(rockLocal)))));
+    vec3 body=ridgeWash(p,c,w)+w.x*cascadeStone(rockLocal,pitch);
+    return max(vec3(0.),mix(body,rapid,rush));
+  }
+#elif !defined(ORBIT_STONE)
   float mid=(1.-smoothstep(28.,38.,brushDensity))*smoothstep(.25,.88,w.w);
   if(mid>.001) {
     // Preserve the distant component while the middle and close
@@ -437,7 +468,7 @@ vec3 pigment(vec3 p,vec3 c,vec4 w){
       c+=leafGain*w.x*(.098*leaf+.092*tip+.68*vein+.046*point)*vec3(.78,1.,.67);
     }
   }
-#ifndef ORBIT_STONE
+#if !defined(ORBIT_STONE) && !defined(CASCADE_VIEW)
   if(w.w>.005 && w.x>.005){
     float gain=reverseGain*(1.-smoothstep(.055,.24,footprint));
     vec3 value;

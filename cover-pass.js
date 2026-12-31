@@ -96,6 +96,15 @@ export function stonePass(renderer, spark, layer) {
       }
    }else rgba.rgb=pigment(brushWorld,rgba.rgb,brushWeights);`,
         );
+  // Waterfall views keep the ordinary water, vegetation and timber
+  // program. Specialise only the stone material at compile time, so
+  // large overlapping falls need no procedural rock cuts per fragment.
+  const spring = primary.clone();
+  spring.uniforms = mat.uniforms;
+  spring.fragmentShader = base.replace(
+    pigment,
+    "#define CASCADE_VIEW\n" + pigment,
+  );
   const cover = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
     type: T.HalfFloatType,
@@ -188,6 +197,7 @@ export function stonePass(renderer, spark, layer) {
         spark.autoUpdate = false;
       }
       if (enabled) spark.material = mat;
+      else if (camera.userData.waterfall) spark.material = spring;
       const clear = renderer.autoClear;
       mat.depthTest = occlusion.value.x >= 1;
       if (mat.depthTest) {
