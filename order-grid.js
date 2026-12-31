@@ -92,6 +92,8 @@ export function visibleBins(grid, origin, view, pad, visit) {
       Math.abs(x * up[0] + y * up[1] + z * up[2]) > d * ty + r * ay
     )
       continue;
+    // Additional world-space guard for finite Gaussian tails.
+    if (view.hidden && view.hidden(x, y, z, r + 7)) continue;
     visit(i ? bounds[i - 1] : 0, bounds[i + 4], d - r);
   }
 }

@@ -3,6 +3,7 @@ import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
 import { prepareRecords } from "./splat-pool";
+import interiors from "./interiors.json";
 import { lensExtension } from "./lens.js";
 import { addCascades } from "./cascade";
 import { prepareStrata } from "./strata";
@@ -106,6 +107,10 @@ export async function read(key, x, range = null, indexed = false) {
   await mesh.initialized;
   mesh.name = key;
   mesh.userData.buckets = packed.buckets;
+  if (!range && interiors[key]) {
+    mesh.userData.core = interiors[key];
+    mesh.userData.shell = peaks[key.slice(4)];
+  }
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
   else mesh.position.set(x, 100, 0);

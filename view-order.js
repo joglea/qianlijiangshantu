@@ -3,6 +3,7 @@ import * as T from "three";
 // The accumulator uses world-space centres. All survey nodes are translated,
 // unscaled PackedSplats. Read the original half floats once per visible centre,
 // keeping the accumulator address for Spark's material and motion tables.
+import { hiddenRanges } from "./visibility.js";
 import { half, visibleBins } from "./order-grid.js";
 // Bound z monotonically. The bins are finest near the eye; no frame-to-frame
 // min/max normalisation or camera-driven changes to the source ellipsoids.
@@ -57,6 +58,7 @@ export function viewOrder(spark) {
       .sort((a, b) =>
         a.node.name < b.node.name ? -1 : a.node.name > b.node.name ? 1 : 0,
       );
+    if (cam.userData?.terrainOrbit) view.hidden = hiddenRanges(batches, view);
     for (const { node, base, count } of batches) {
       const src = node.packedSplats?.packedArray;
       if (

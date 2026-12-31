@@ -441,6 +441,7 @@ export function makeRenderer(canvas) {
         ? !!s.mountain
         : s.mist !== undefined && (!s.flight || s.span < 340));
     monitorOrbit = direct && !state.isolated && !s.flight;
+    camera.userData.terrainOrbit=monitorOrbit;
     local.enable(direct && camera);
     coverage.setup(direct, s.span, state.fit, s.radius, s.mountain);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
