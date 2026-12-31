@@ -61,18 +61,13 @@ export function shoulders(key, data, n) {
     // projecting bank. Depth is measured along the scroll sightline.
     const u = Math.min(1, Math.max(0, (z + 12 * fold + 7 * rib - 72) / 96));
     const rise = u * u * (3 - 2 * u);
-    // Break the periodic projection of equal-spaced cap courses along
-    // the registered sightline. The surfacing Gaussian and the inner
-    // one remain at the original scroll (x,v), even on steep shelves.
-    const stratum = Math.sin((x + mid) * 12.93 + y * 4.17 + z * 5.38);
     const d = Math.min(
       (y - 3) / sin,
       Math.min(1.65, step) *
         (0.94 +
           0.14 * fold +
           0.09 * rib +
-          rise *
-            (7.2 + 1.04 * fold + 0.54 * rib + 0.27 * fleck + 0.52 * stratum)),
+          rise * (7.2 + 1.04 * fold + 0.54 * rib + 0.27 * fleck)),
     );
     // Short mineral dabs on the exposed part of the bank. Keep their
     // phase attached to the local rock, independent of the camera.
@@ -101,20 +96,20 @@ export function shoulders(key, data, n) {
     out[j + 15] = Math.round(34 + rib * 6);
     out[j + 12] = a + Math.round(rise * 7);
     out[j + 13] = b + Math.round(rise * 14);
-    out[j + 14] = c + Math.round(rise * (coarse ? 12 : 18));
+    out[j + 14] = c + Math.round(rise * (coarse ? 11 : 16));
     j += 16;
     // The reverse wall can be several sample steps from its registered
     // face. Lay a second course low inside the exposed wedge.
     // Catch the intermediate slopes as well as deep shelves. Stagger
     // the inner course to break repeated diagonal gaps along the ridge.
     if (!coarse && d > 6.5 && y > 31) {
-      const inside = 3.45 + 0.48 * fold + 0.43 * fleck - 0.71 * stratum;
+      const inside = 3.04 + 0.48 * fold + 0.43 * fleck;
       out.copyWithin(j, j - 16, j);
       xyz[j / 2 + 3] = DataUtils.toHalfFloat(y - 100 - sin * inside);
       xyz[j / 2 + 4] = DataUtils.toHalfFloat(z - cos * inside);
       out[j + 12] = a + 6;
       out[j + 13] = b + 11;
-      out[j + 14] = c + 8;
+      out[j + 14] = c + 4;
       j += 16;
     }
   }
