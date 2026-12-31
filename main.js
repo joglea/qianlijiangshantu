@@ -369,7 +369,7 @@ async function init() {
       );
       nav.span *= nav.radius / previous;
     } else if (mode === "fly") {
-      nav.inspectTerrain = true;
+      nav.inspectTerrain = nav.inspectPeaks = true;
       move(
         0,
         0,
@@ -487,7 +487,7 @@ async function init() {
         1.54,
       );
       if (mode === "fly") {
-        s.inspectTerrain = true;
+        s.inspectTerrain = s.inspectPeaks = true;
         delete s.axisTilt;
         s.target
           .copy(old)
@@ -943,7 +943,7 @@ async function init() {
     const s = snap();
     shotNow = s;
     const plan = atlas.plan(s, aspect, !!nav || s.scrollOrbit, state.flat);
-    atlas.sync(plan, s.flight);
+    atlas.sync(plan, s.flight, !s.flight || s.inspectTerrain || s.inspectPeaks);
     atlas.trackOrbit(s, aspect);
     const currentEye = s.flight ? eyeAt(s) : null;
     velocity.set(0, 0, 0);
@@ -1245,7 +1245,8 @@ async function init() {
   }
   const s = snap();
   async function initialPlan() {
-    if (s.scrollOrbit && !nav) return atlas.warmCover(s, aspect);
+    if ((s.scrollOrbit && !nav) || (s.mountain && !s.flight && !state.flat))
+      return atlas.warmCover(s, aspect);
     const plan = atlas.plan(s, aspect, !!nav, state.flat);
     await atlas.prepare(plan);
     return plan;

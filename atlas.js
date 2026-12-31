@@ -15,6 +15,7 @@ import probes from "./peak-probes.json";
 import gorges from "./gorges.json";
 import studyBounds from "./study-bounds.json";
 import terraces from "./terraces.json";
+import { inspectionFrustum, inStudyRange } from "./inspection.js";
 const summits = Object.values(peaks);
 const newSet = /^(budT|pen[THKBPQ])\d/;
 const detailed = new Set(villages.filter((v) => v[4]).map((v) => v[0]));
@@ -261,11 +262,19 @@ export class Atlas {
       throw Error("Incomplete height data");
   }
   plan(s, aspect, free, flat) {
+    // Inspection has a single mountain representation. A narrower lens,
+    // a change in azimuth, or a neighbour consuming the streaming budget
+    // must never replace a visible peak with its survey proxy.
+    const inspect =
+      free &&
+      !flat &&
+      !s.canonical &&
+      (!s.flight || s.inspectTerrain || s.inspectPeaks);
     this.indexed =
       free &&
       !flat &&
       !s.objectKey &&
-      (!s.flight || s.inspectTerrain || closeFlight(s, globalThis.innerWidth));
+      (inspect || s.inspectTerrain || closeFlight(s, globalThis.innerWidth));
     const half = Math.min(1180, s.span * aspect * 0.51),
       closeOrbit =
         free &&
@@ -295,6 +304,10 @@ export class Atlas {
       : free && !closeOrbit
         ? eyeX
         : x;
+    // Keep the terrain surrounding the pivot at fixed resolutions too.
+    // The 384-unit banks and their underlying rock can show through a
+    // cut. Tying them to the moving dolly changes the visible pigment.
+    const anchorX = s.flight ? eyeX : x;
     const margin = Math.min(106, fringe * s.radius);
     const focus = Math.min(under, x - margin),
       farEnd = Math.max(under, x + margin);
@@ -305,19 +318,28 @@ export class Atlas {
     for (const t of order) {
       const d = Math.abs(t.x - x);
       const physical = Math.abs(under - t.x);
-      const near = d < half + 242 || (free && physical < 335);
+      const bankDistance = Math.abs(t.x - anchorX);
+      const near = inspect
+        ? bankDistance < 712
+        : d < half + 242 || (free && physical < 335);
       const fine =
         free &&
         !flat &&
         !s.canonical &&
         s.fineShore &&
-        s.span < 345 &&
-        Math.min(d, physical) < (this.keys.has("shore" + pad(t.i)) ? 348 : 289);
+        (inspect
+          ? bankDistance < 348
+          : s.span < 345 &&
+            Math.min(d, physical) <
+              (this.keys.has("shore" + pad(t.i)) ? 348 : 289));
       if (near) request.set((fine ? "shore" : "near") + pad(t.i), t.x);
     }
     const eyeZ = s.target.z + Math.cos(s.yaw) * Math.cos(s.tilt) * s.radius;
     const eyeY = s.target.y + Math.sin(s.tilt) * s.radius;
     const extension = lensExtension(s);
+    const inspection = inspect
+      ? inspectionFrustum(s, aspect, eyeX, eyeY, eyeZ, extension, anchorX)
+      : null;
     const visiblePeaks = [];
     const approach = free && !flat && !s.canonical && !s.objectKey;
     // Ahead-of-camera GPU work must not change the visible set's ranking.
@@ -350,6 +372,11 @@ export class Atlas {
       const [px, py, pz] = peak.center,
         [w, h, d] = peak.size;
       const across = Math.max(focus - px, px - farEnd, 0) - w * 0.5;
+      if (inspect) {
+        if (peak.key === s.mountain || inspection.intersects(peak))
+          request.set(peak.key, peak.origin);
+        continue;
+      }
       if (across > half + horizon) continue;
       const nearEye = Math.hypot(
         gap(eyeX, px, w),
@@ -396,35 +423,7 @@ export class Atlas {
         if (focusGap < 2) priority = -100 + focusGap;
         else if (!anchored && retained(peak.key)) priority -= 9;
       }
-      let projected = false;
-      if (anchored && !s.flight && !s.objectKey && !preferred) {
-        const sin = Math.sin(s.yaw),
-          cos = Math.cos(s.yaw),
-          st = Math.sin(s.tilt),
-          ct = Math.cos(s.tilt);
-        const dx = px - eyeX,
-          dy = py - eyeY,
-          dz = pz - eyeZ;
-        const along = sin * dx + cos * dz;
-        const z = -ct * along - st * dy;
-        const r = 0.5 * (Math.abs(sin) * w + Math.abs(cos) * d);
-        const spread = 0.5 * (Math.abs(cos) * w + Math.abs(sin) * d);
-        const range = z + extension + ct * r + Math.abs(st) * h * 0.5;
-        const height = (range * 0.5 * s.span) / (s.radius + extension);
-        const u = Math.abs(cos * dx - sin * dz) - spread;
-        const v =
-          Math.abs(ct * dy - st * along) - (Math.abs(st) * r + ct * h * 0.5);
-        // Conservative projected bounds include side ridges at the edge.
-        projected =
-          range > 0 && u < height * aspect * 1.1 + 18 && v < height * 1.1 + 18;
-        if (
-          !projected &&
-          dist > 156 &&
-          (range < 0 || u > height * aspect * 1.3 + 85 || v > height * 1.3 + 85)
-        )
-          continue;
-      }
-      visiblePeaks.push({ peak, dist, preferred, priority, projected });
+      visiblePeaks.push({ peak, dist, preferred, priority });
     }
     visiblePeaks.sort(
       (a, b) =>
@@ -446,12 +445,7 @@ export class Atlas {
     // normal 133-unit gate. Admit it during the first stationary sort,
     // before any speculative distant peak, within the same model budget.
     const narrowFlight = innerWidth < 700 && s.flight && !s.objectKey;
-    // A closer camera should never drop a visible shoulder to the
-    // survey ridge just because the field of view has narrowed.
-    let middle = innerWidth < 700 ? 2180000 : 3370000;
-    if (!panorama)
-      middle = Math.min(middle, innerWidth < 700 ? 720000 : 1280000);
-    for (const { peak, dist, preferred, projected } of visiblePeaks) {
+    for (const { peak, dist, preferred } of visiblePeaks) {
       // At the exact orthographic registration angle the continuous terrain
       // already supplies the distant ink. Draw only the front ranges of
       // the closest models, never the inferred back through a crest.
@@ -475,16 +469,7 @@ export class Atlas {
               : Math.min(260, half + 0.3 * s.span)) &&
           peak.count < room);
       if (full) room -= peak.count;
-      const arc = !full && projected && middle > 0;
-      if (arc) middle -= peak.front + 0.44 * (peak.count - peak.front);
-      request.set(
-        full
-          ? peak.key
-          : arc
-            ? "arc" + peak.key.slice(4)
-            : otherLevel(peak.key),
-        peak.origin,
-      );
+      request.set(full ? peak.key : otherLevel(peak.key), peak.origin);
     }
     this.closeTo = Infinity;
     const small = [];
@@ -534,11 +519,12 @@ export class Atlas {
       request.set(full ? key : "draft" + key, center);
     }
     if (free && !flat) {
-      const closeTiles = tiles.filter(
-        (t) =>
-          Math.abs(under - t.x) < 368 ||
-          Math.abs(x - t.x) <
-            Math.max(margin ? 368 + margin : 0, Math.min(half + 170, 443)),
+      const closeTiles = tiles.filter((t) =>
+        inspect
+          ? Math.abs(anchorX - t.x) < 490
+          : Math.abs(under - t.x) < 368 ||
+            Math.abs(x - t.x) <
+              Math.max(margin ? 368 + margin : 0, Math.min(half + 170, 443)),
       );
       for (const t of closeTiles) request.set("rock" + pad(t.i), t.x);
     }
@@ -607,6 +593,19 @@ export class Atlas {
     const wide = Math.max(220, s.span * 1.12);
     for (const yaw of [0, -0.63, 0.63, Math.PI])
       add(yaw, wide, /^(draft|ridge|rock)/);
+    // Include the scenery that would otherwise arrive late when the
+    // user pulls back from a narrow inspection or turns across a valley.
+    // This is a CPU reserve. Do not composite out-of-view scenery.
+    if (s.mountain || s.scrollOrbit) {
+      const widest = Math.max(wide, 1930 / scale);
+      for (const yaw of [0, Math.PI / 2, -Math.PI / 2])
+        add(yaw, widest, /^(?!peak)/);
+    }
+    // The full camera sweep shares one CPU cache. Upload only the
+    // peaks intersecting this frame. A neighbouring ridge becoming
+    // visible is no reason to demote any already visible surface.
+    for (const peak of summits)
+      if (inStudyRange(peak, s.target.x)) records.set(peak.key, peak.origin);
     // Looking along the scroll exposes banks beyond the portrait frame.
     // Keep those lateral views resident while the user is at this pivot.
     if (s.span >= 340) {
@@ -630,12 +629,20 @@ export class Atlas {
     return records;
   }
   trackOrbit(s, aspect) {
-    if (s.flight || s.canonical || s.objectKey || s.mist === undefined) {
+    if (s.flight && s.inspectPeaks && !s.objectKey) {
+      // A fly-camera drag pivots around the eye, not the target point.
+      const eyeX = s.target.x + s.radius * Math.cos(s.tilt) * Math.sin(s.yaw);
+      if (!this.reserve?.eye || Math.abs(this.reserve.eye - eyeX) > 140) {
+        const records = new Map();
+        for (const peak of summits)
+          if (inStudyRange(peak, eyeX)) records.set(peak.key, peak.origin);
+        this.reserve = { records, eye: eyeX };
+      }
+    } else if (s.flight || s.canonical || s.objectKey || s.mist === undefined) {
       if (!this.warm) this.reserve = null;
       return;
-    }
-    if (
-      !this.reserve ||
+    } else if (
+      !this.reserve?.center ||
       this.reserve.center.distanceTo(s.target) > 144 ||
       Math.abs(aspect - this.reserve.aspect) > 0.3
     )
@@ -910,7 +917,7 @@ export class Atlas {
       this.fetch(k, x, true).catch(() => this.predicted.delete(k));
     }
   }
-  sync(plan, flying = false) {
+  sync(plan, flying = false, inspect = false) {
     this.requested = plan;
     const active = new Set(plan.keys());
     if (this.warm && ![...active].some((k) => k.startsWith("face"))) {
@@ -937,7 +944,7 @@ export class Atlas {
     for (const [k, x] of upgrades) {
       if (!this.live.has(k)) {
         active.delete(k);
-        if (/^(arc|peak|ridge)/.test(k)) {
+        if (/^(arc|peak|ridge)/.test(k) && !(inspect && k.startsWith("peak"))) {
           const id = k.slice(-4),
             available = ["peak", "arc", "face", "ridge"]
               .map((p) => p + id)
