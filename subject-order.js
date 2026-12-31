@@ -28,15 +28,22 @@ export function markRange(
   const offsetX = node.position.x - e[12],
     offsetY = node.position.y - e[13],
     offsetZ = node.position.z - e[14];
-  const px = 13.1 * (1 + tx),
-    py = 13.1 * (1 + ty);
+  // These terrain batches have no spray or actors. The strata offset
+  // is bounded by length(0,.28,-.49), plus .019 of tree sway. Match
+  // the second guard in motion.js and leave float conversion slack.
+  const terrain = /^(?:peak|ridge|join|arc)\d{4}$|^(?:rock|distant)\d{2}$/.test(
+    node.name,
+  );
+  const pad = terrain && !node.userData.cascades ? 1.1 : 13.1;
+  const px = pad * (1 + tx),
+    py = pad * (1 + ty);
   for (let i = first, j = 2 + first * 8; i < end; i++, j += 8) {
     const x = half[h[j]] + offsetX,
       y = half[h[j + 1]] + offsetY,
       z = half[h[j + 2]] + offsetZ;
     const d = -(x * e[8] + y * e[9] + z * e[10]);
     if (
-      d < -13.1 ||
+      d < -pad ||
       Math.abs(x * e[0] + y * e[1] + z * e[2]) > tx * d + px ||
       Math.abs(x * e[4] + y * e[5] + z * e[6]) > ty * d + py
     )
