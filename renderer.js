@@ -340,6 +340,31 @@ export function makeRenderer(canvas) {
      rgba.a*=gain;
      if(gain<=.002)return;
    }
+   // Carry a shared mineral ground over the inferred ledges. Follow
+   // height contours on the cut, with slow variation in depth so samples
+   // separated by a steep change in Z do not alternate in colour.
+   if(banks>.001 && actor==65535u && wp.y>2.){
+      float a=wp.x+.23*wp.y;
+      float valley=sin(.056*a+.014*wp.z-.055*wp.y);
+      float wall=sin(.131*a+.024*wp.z+1.54*valley);
+      float ledge=sin(.146*wp.y+.043*wp.x+.009*wp.z+1.25*wall);
+      float chipInk=sin(.54*a-.19*wp.y+.068*wp.z+.81*wall);
+      float veinInk=smoothstep(.24,.86,valley+.33*ledge+.22*wall);
+      float elev=smoothstep(16.,200.,wp.y+18.*valley);
+      vec3 tint=mix(vec3(.426,.414,.272),vec3(.27,.447,.36),smoothstep(-.56,.49,ledge+.48*wall+.12*chipInk));
+      tint=mix(tint,vec3(.152,.316,.42),(.23+.69*elev)*veinInk);
+      float pigment=.99+.071*wall+.046*ledge+.057*chipInk;
+      float ground=(1.-smoothstep(48.,93.,wp.y+12.*valley))*(1.-smoothstep(80.,173.,wp.z));
+      float value=dot(rgba.rgb,vec3(.23,.63,.14));
+      pigment=clamp(pigment+.68*(value-.37),.48,1.28);
+      tint=mix(tint,vec3(.312,.423,.34),.36+.26*ground);
+      float veinPressure=smoothstep(.03,.16,rgba.r-rgba.g);
+      tint+=vec3(-.012,.02,.024)*veinPressure;
+      ground*=.84+.16*veinPressure;
+      rgba.rgb+=vec3(-.049,.01,.023)*veinPressure;
+      float mixGround=supplement ? 0.13+(0.62-0.13)*ground : 0.31*ground;
+      rgba.rgb=mix(rgba.rgb,tint*pigment,banks*mixGround*smoothstep(2.,12.,wp.y));
+   }
    // Refine the projected footprint of individual small-object splats
    // only when their minor axis already spans several display pixels.
    // Maintain overlap between successive dabs and compensate opacity.

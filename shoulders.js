@@ -37,11 +37,11 @@ export function shoulders(key, data, n) {
     cells[k] = i + 1;
   }
   if (!count) return null;
-  const out = new Uint8Array(count * 16),
+  const out = new Uint8Array(count * 32),
     xyz = new Uint16Array(out.buffer);
   const mid = 768 + Number(key.slice(-2)) * 384;
-  const a = axis(step * 0.49),
-    b = axis(step * 0.455),
+  const a = axis(step * 0.532),
+    b = axis(step * 0.52),
     // Coarse samples cover more ground in X and Y. Their depth must
     // stay bounded by the same physical bank as the close samples.
     c = axis(step * (coarse ? 0.83 : 1.28));
@@ -98,6 +98,18 @@ export function shoulders(key, data, n) {
     out[j + 13] = b + Math.round(rise * 14);
     out[j + 14] = c + Math.round(rise * (coarse ? 11 : 16));
     j += 16;
+    // The reverse wall can be several sample steps from its registered
+    // face. Lay a second course low inside the exposed wedge.
+    if (!coarse && d > 8.5 && y > 31) {
+      const inside = 4.5 + 0.33 * fold + 0.32 * fleck;
+      out.copyWithin(j, j - 16, j);
+      xyz[j / 2 + 3] = DataUtils.toHalfFloat(y - 100 - sin * inside);
+      xyz[j / 2 + 4] = DataUtils.toHalfFloat(z - cos * inside);
+      out[j + 12] = a + 6;
+      out[j + 13] = b + 10;
+      out[j + 14] = c + 4;
+      j += 16;
+    }
   }
-  return out;
+  return out.subarray(0, j);
 }

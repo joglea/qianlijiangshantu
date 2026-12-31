@@ -154,6 +154,7 @@ export function animate(spark, mat, clock) {
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;
    // The extra mass belongs only to the reconstructed 3D terrain.
+   bool supplement=actor==65529u;
    if(actor==65529u || actor==65528u){
      if(away<.5)return;
      actor=actor==65529u?65535u:65532u;
