@@ -1,0 +1,163 @@
+// Compare only like-for-like runs. Timing is a distribution, not a
+// per-frame promise on other machines.
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const root = "checks/v34/";
+const read = (file) => JSON.parse(fs.readFileSync(root + file + ".json"));
+const s = read("summary"),
+  old = read("../v33/final/full"),
+  now = read("final/full");
+assert(old.passed && now.passed && s.peaks === 128 && s.flow === 11);
+assert.deepEqual(s.play.errors, []);
+assert.deepEqual(s.play.external, []);
+assert.equal(
+  s.moving.reduce((n, r) => n + r.frames, 0),
+  137,
+);
+assert(s.moving.every((r) => r.low > 0.98 && !r.weak));
+assert(
+  s.routes.every((t) => t.stalls === 0 && t.gaps === 0 && !t.missing.length),
+);
+const detail = {};
+for (const mode of ["front", "side", "back", "brush", 4, 9, 13]) {
+  const changes = [];
+  for (const [id, row] of Object.entries(now.records)) {
+    const a = old.records[id][mode],
+      b = row[mode];
+    assert.equal(b.w, a.w);
+    assert.equal(b.h, a.h);
+    if (mode === "front") assert.deepEqual(a, b, id);
+    changes.push(b.edge / a.edge);
+  }
+  assert.equal(changes.length, 128);
+  const min = Math.min(...changes),
+    max = Math.max(...changes);
+  assert(min > 0.995 && max < 1.005, "Edge change at " + mode);
+  detail[mode] = { min, max };
+}
+const survey = read("review/survey");
+const { cuts, ribs, distant } = survey["back-180"];
+const gains = {
+  diagonal: 1 - distant[1].contrast / distant[0].contrast,
+  rim: 1 - cuts[1].warm / cuts[0].warm,
+  stripe: 1 - ribs[1].band / ribs[0].band,
+};
+assert(
+  gains.diagonal > 0.25 &&
+    gains.rim > 0.5 &&
+    gains.stripe > 0.2 &&
+    survey["start-0"].mae < 0.58,
+);
+const perf = {};
+for (const tag of [
+  "base",
+  "confirm",
+  "baseLoad",
+  "playing",
+  "playing2",
+  "steady1",
+  "steady2",
+  "steady3",
+]) {
+  const data = read(tag + "/trace"),
+    stress = tag !== "base" && tag !== "confirm";
+  const summary = (perf[tag] = {});
+  for (const id of stress ? ["0801"] : ["0801", "0803", "0906"]) {
+    const sample = data[id];
+    assert.deepEqual(
+      [sample.w, sample.h, sample.rows.length],
+      [1560, 1014, stress ? 60 : 40],
+    );
+    assert(sample.rows.every((t) => t.active && t.dt > 0));
+    if (stress) {
+      assert.equal(sample.load.length, 9);
+      assert(
+        sample.rows.some(
+          (t) => t.at >= sample.load[1][1] && t.at <= sample.load.at(-1)[1],
+        ),
+      );
+      assert.equal(!!sample.continuousWater, true);
+    }
+    summary[id] = {
+      ...sample.summary,
+      slowerThan160: sample.rows.filter((t) => t.dt > 160).length,
+      overlap: stress
+        ? sample.rows.filter(
+            (t) => t.at >= sample.load[1][1] && t.at <= sample.load.at(-1)[1],
+          ).length
+        : null,
+    };
+  }
+}
+// Compare native and compact draws in the very same tab with identical
+// shaders and animation time. Changes to the art between builds do not
+// count as culling errors.
+const visibility = read("visibility");
+assert.equal(visibility.length, 9);
+assert.deepEqual(
+  new Set(visibility.map((x) => x.id)),
+  new Set(["0802", "0404", "0301"]),
+);
+for (const check of visibility) {
+  assert(check.counts[1] > 0 && check.counts[0] > check.counts[1]);
+  assert(
+    // Match the per-pair quantization bound in visibility.mjs, and
+    // preserve the observed deltas in the output even when they pass.
+    check.max <= 1 && check.mae < 0.001,
+    "Waterfall changed after compaction",
+  );
+}
+const colours = read("colours");
+assert(colours.n === 35 && colours.maxShift < 1 && colours.worst.mae < 2);
+const coverage = {};
+for (const label of ["home", "phone"]) {
+  const views = read(label + "/poses");
+  assert.equal(views.length, 20);
+  for (const v of views) {
+    assert(v.w === views[0].w && v.h === views[0].h && v.order);
+    assert(v.n > 1000 && v.holes / v.n < 0.005, label + " " + v.step);
+    if (!v.step.startsWith("turn")) assert.equal(v.clear, 0, v.step);
+  }
+  coverage[label] = Object.fromEntries(
+    views.map((v) => [v.step, v.holes / v.n]),
+  );
+}
+const profile = read("perf/comparison");
+for (const id of ["0802", "0404", "0301"]) {
+  const { metrics, timings } = profile[id];
+  assert(timings[1][0] < timings[0][0] * 0.4, "conservative clip inactive");
+  assert.equal(metrics.length, 3);
+  assert(
+    metrics.every((row) => row[3] > 0.98),
+    "Loss of waterfall detail",
+  );
+}
+const series = ["steady1", "steady2", "steady3"].map(
+  (name) => perf[name]["0801"],
+);
+const load = {
+  max: Math.max(...series.map((r) => r.dt[2])),
+  p95: series.map((r) => r.dt[1]),
+  over160: series.reduce((n, r) => n + r.slowerThan160, 0),
+};
+assert(load.p95.every((t) => t < perf.baseLoad["0801"].dt[1]));
+assert(load.max < 197.5, "Repeat after investigating the waterfall stall");
+const report = {
+  detail,
+  gains,
+  perf,
+  visibility,
+  colours,
+  coverage,
+  profile,
+  load,
+  ui: s.play,
+  rolling: s.moving,
+};
+fs.writeFileSync(root + "verified.json", JSON.stringify(report, null, 2));
+console.log(gains, detail);
+for (const [k, v] of Object.entries(perf))
+  console.log(
+    k,
+    Object.fromEntries(Object.entries(v).map(([id, row]) => [id, row.dt])),
+  );
