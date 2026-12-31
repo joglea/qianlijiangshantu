@@ -3,6 +3,7 @@ import { gunzipSync } from "fflate";
 import { DataUtils } from "three";
 import { hasDetail } from "./closeup";
 import { prepareRecords } from "./splat-pool";
+import understory from "./groves32.json";
 import interiors from "./interiors.json";
 import { lensExtension } from "./lens.js";
 import { addCascades } from "./cascade";
@@ -53,7 +54,10 @@ export async function loadRecords(key, range = null) {
   if (face) range = { offset: 0, count: face.front };
   const shoreKey = key.startsWith("shore");
   const back = relief[key] && (!range || range.crest);
-  const [data, shore, ledge, accents, fit, strata] = await Promise.all([
+  const tile =
+    !range && /^(rock|distant)\d\d$/.test(key) ? key.slice(-2) : null;
+  const stand = tile && understory[tile];
+  const [data, shore, ledge, accents, fit, strata, wood] = await Promise.all([
     decompress(
       (shoreKey ? "near" + key.slice(5) : (face?.key ?? key)) + ".gsp",
     ),
@@ -62,7 +66,10 @@ export async function loadRecords(key, range = null) {
     back ? decompress("../relief/" + key + ".gsz") : null,
     !range && terraces[key] ? decompress("fit-" + key + ".gsz") : null,
     back || key.startsWith("ridge") ? prepareStrata(decompress) : null,
+    stand ? decompress("../relief/grove-" + tile + ".gsz") : null,
   ]);
+  if (stand && wood.length !== 16 * stand.roots.length * stand.perTree)
+    throw Error("Incomplete grove " + tile);
   if (
     accents &&
     (data.byteLength !== peaks[key.slice(4)].count * 16 ||
@@ -79,6 +86,7 @@ export async function loadRecords(key, range = null) {
       : null,
     data,
     shore,
+    wood,
     ledge,
     fit,
     accents,
@@ -111,6 +119,7 @@ export async function read(key, x, range = null, indexed = false) {
     mesh.userData.core = interiors[key];
     mesh.userData.shell = peaks[key.slice(4)];
   }
+  if (packed.trees) mesh.userData.copse = [baseEnd, baseEnd + packed.trees];
   if (packed.fill) mesh.userData.shoulder = [n, n + packed.fill];
   if (packed.footings) mesh.userData.footings = [n, n + packed.footings];
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;

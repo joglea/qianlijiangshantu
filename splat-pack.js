@@ -51,9 +51,17 @@ export function packSplats(job) {
   if (!Number.isInteger(stride) || !n || offset < 0 || n + offset > stride)
     throw Error("Incomplete " + key);
   const support = !range && foundations(key),
+    trees = job.wood ? job.wood.length / 16 : 0,
     collar = !range && shoulders(key, data, n),
     fill = collar ? collar.length / 16 : 0,
-    cap = Math.ceil((n + fill + (support?.total || 0)) / 2048) * 2048;
+    cap =
+      Math.ceil(
+        (n +
+          fill +
+          (key.startsWith("distant") ? trees : 0) +
+          (support?.total || 0)) /
+          2048,
+      ) * 2048;
   const bytes = new Uint8Array(cap * 16);
   for (let k = 0; k < 16; k++)
     for (let i = 0; i < n; i++)
@@ -63,7 +71,7 @@ export function packSplats(job) {
   const extra = accents ? (accents.length + ridges.length) / 16 : 0;
   const packed =
     (!range || range.crest) && /^(peak|rock)\d+$/.test(key)
-      ? ends(bytes, n, extra)
+      ? ends(bytes, n, extra + trees)
       : { bytes, total: n };
   const baseEnd = packed.total;
   if (accents) {
@@ -80,6 +88,10 @@ export function packSplats(job) {
     packed.bytes.set(collar, packed.total * 16);
     packed.total += fill;
   }
+  if (trees) {
+    packed.bytes.set(job.wood, packed.total * 16);
+    packed.total += trees;
+  }
   const buckets =
     job.indexed && packed.total > 12000
       ? indexCentres(packed.bytes, packed.total)
@@ -90,6 +102,7 @@ export function packSplats(job) {
     n,
     buckets,
     fill,
+    trees,
     footings: support?.total || 0,
   };
 }

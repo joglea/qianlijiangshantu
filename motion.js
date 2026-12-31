@@ -154,9 +154,9 @@ export function animate(spark, mat, clock) {
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;
    // The extra mass belongs only to the reconstructed 3D terrain.
-   if(actor==65529u){
+   if(actor==65529u || actor==65528u){
      if(away<.5)return;
-     actor=65535u;
+     actor=actor==65529u?65535u:65532u;
    }
    uint materialId=actor&65535u;
    bool ridgeInk=materialId>=64384u && materialId<64512u;
@@ -329,6 +329,11 @@ export function animate(spark, mat, clock) {
         continue;
       const offset = node.userData.motionOffset || 0;
       const limits = new Set([0, count]);
+      const copse = node.userData.copse;
+      if (copse) {
+        limits.add(copse[0]);
+        limits.add(copse[1]);
+      }
       const shoulder = node.userData.shoulder;
       if (shoulder) {
         limits.add(shoulder[0]);
@@ -399,6 +404,9 @@ export function animate(spark, mat, clock) {
           (detail && target && key === "ink-" + target.objectId)
         )
           id += 131072;
+        // The bank's extra trees sway with the summit trees. Appending
+        // after the rock tips must not give them the endStroke flag.
+        if (copse && lo >= copse[0] && lo < copse[1]) id = 65528;
         const stop = base + hi;
         if (id && !slope && !mountain && !vapor) batch++;
         for (let p = base + lo; p < stop; p = (p & ~63) + 64) {
