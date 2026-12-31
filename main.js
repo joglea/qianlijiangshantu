@@ -898,6 +898,7 @@ async function init() {
     shotNow = s;
     const plan = atlas.plan(s, aspect, !!nav, state.flat);
     atlas.sync(plan, s.flight);
+    atlas.trackOrbit(s, aspect);
     const currentEye = s.flight ? eyeAt(s) : null;
     velocity.set(0, 0, 0);
     if (currentEye && previousEye && dt > 0) {

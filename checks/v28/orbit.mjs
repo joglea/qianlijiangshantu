@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const base = process.env.QIANLI_URL || "http://127.0.0.1:4190/";
 const [label = "candidate", ...ids] = process.argv.slice(2);
-const out = "checks/v28/" + label;
+const out = (process.env.QIANLI_CHECK_DIR || "checks/v28/") + label;
 fs.mkdirSync(out, { recursive: true });
 const timing = process.env.TIMING === "1";
 const all = {};

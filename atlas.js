@@ -345,7 +345,7 @@ export class Atlas {
         else if (!anchored && retained(peak.key)) priority -= 9;
       }
       let projected = false;
-      if (panorama && !preferred) {
+      if (anchored && !s.flight && !s.objectKey && !preferred) {
         const sin = Math.sin(s.yaw),
           cos = Math.cos(s.yaw),
           st = Math.sin(s.tilt),
@@ -394,7 +394,11 @@ export class Atlas {
     // normal 133-unit gate. Admit it during the first stationary sort,
     // before any speculative distant peak, within the same model budget.
     const narrowFlight = innerWidth < 700 && s.flight && !s.objectKey;
+    // A closer camera should never drop a visible shoulder to the
+    // survey ridge just because the field of view has narrowed.
     let middle = innerWidth < 700 ? 2180000 : 3370000;
+    if (!panorama)
+      middle = Math.min(middle, innerWidth < 700 ? 720000 : 1280000);
     for (const { peak, dist, preferred, projected } of visiblePeaks) {
       // At the exact orthographic registration angle the continuous terrain
       // already supplies the distant ink. Draw only the front ranges of
@@ -524,6 +528,58 @@ export class Atlas {
     }
     return request;
   }
+  // The reserve holds source records only. A model never gets a second
+  // draw just because a later view could use it. Rank by the same
+  // projected survey bounds as the real view, in both directions.
+  reserveOrbit(s, aspect) {
+    const records = new Map();
+    const scale = s.radius / s.span;
+    const saved = this.closeTo;
+    const add = (yaw, span, filter) => {
+      const probe = this.plan(
+        { ...s, yaw, span, radius: span * scale },
+        aspect,
+        true,
+        false,
+      );
+      for (const [k, x] of probe) if (filter.test(k)) records.set(k, x);
+    };
+    for (let i = 0; i < 8; i++)
+      add((i * Math.PI) / 4, 72, /^(peak|shore|rock)/);
+    // Include the small silhouettes against the silk. When zooming out,
+    // a missing tree line can look like a change of focus on the ridge.
+    const wide = Math.max(220, s.span * 1.12);
+    for (const yaw of [0, -0.63, 0.63, Math.PI])
+      add(yaw, wide, /^(draft|ridge|rock)/);
+    // Looking along the scroll exposes banks beyond the portrait frame.
+    // Keep those lateral views resident while the user is at this pivot.
+    if (s.span >= 340) {
+      for (const yaw of [-Math.PI / 2, Math.PI / 2])
+        add(yaw, s.span, /^(arc|ridge|rock|far|join|flank|mist|distant)/);
+    }
+    this.closeTo = saved;
+    this.reserve = { records, center: s.target.clone(), aspect };
+    return records;
+  }
+  trackOrbit(s, aspect) {
+    if (s.flight || s.canonical || s.objectKey || s.mist === undefined) {
+      if (!this.warm) this.reserve = null;
+      return;
+    }
+    if (
+      !this.reserve ||
+      this.reserve.center.distanceTo(s.target) > 144 ||
+      Math.abs(aspect - this.reserve.aspect) > 0.3
+    )
+      this.reserveOrbit(s, aspect);
+    if (this.queue.size >= 3) return;
+    const { records } = this.reserve;
+    for (const [k, x] of records) {
+      if (this.live.has(k) || this.queue.has(k)) continue;
+      this.fetch(k, x, true).catch(() => records.delete(k));
+      if (this.queue.size >= 3) break;
+    }
+  }
   async warmCover(s, aspect) {
     const first = this.plan(s, aspect, true, false);
     const plan = new Map(first);
@@ -531,11 +587,7 @@ export class Atlas {
       for (const [k, x] of this.plan({ ...s, yaw }, aspect, true, false))
         plan.set(k, x);
     }
-    // A slow turn can exceed the normal 2.85 s rock cache lifetime.
-    // Retain only the adjacent foothills around this pivot, off scene.
-    this.coverBanks = new Set(
-      [...plan.keys()].filter((k) => k.startsWith("rock")),
-    );
+    for (const [k, x] of this.reserveOrbit(s, aspect)) plan.set(k, x);
     this.warm = new Set(plan.keys());
     await this.prepare(plan);
     return first;
@@ -779,20 +831,13 @@ export class Atlas {
       }
       this.warm = null;
     }
-    if (
-      this.coverBanks &&
-      !this.warm &&
-      (![...active].some((k) => k.startsWith("arc")) ||
-        ![...this.coverBanks].some((k) => active.has(k)))
-    )
-      this.coverBanks = null;
     // Prioritise heavy upgrades while the previous representation is still
     // drawn. A just-requested key is not yet an active GPU model.
     // A far tile covers the background but cannot resolve the near
     // bank. Submit the bank and its rock bed together with the summits,
     // ahead of lateral ridges and speculative work during a handoff.
     const rank = (key) =>
-      key.startsWith("peak")
+      /^(peak|arc)/.test(key)
         ? 3
         : /^(near|shore)/.test(key)
           ? 2
@@ -901,7 +946,7 @@ export class Atlas {
         count += m.userData.size;
       } else {
         if (m.parent) this.scene.remove(m);
-        if (this.warm?.has(key) || this.coverBanks?.has(key)) continue;
+        if (this.warm?.has(key) || this.reserve?.records.has(key)) continue;
         if (
           now - row.used >
             (/^(rock|peak|face|draft|bud|pen|shore)/.test(key) ? 2850 : 7800) &&
