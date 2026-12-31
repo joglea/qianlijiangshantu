@@ -104,5 +104,6 @@ export function packSplats(job) {
     fill,
     trees,
     footings: support?.total || 0,
+    frame: support?.frame?.map((i) => n + i),
   };
 }

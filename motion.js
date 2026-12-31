@@ -339,6 +339,11 @@ export function animate(spark, mat, clock) {
         limits.add(shoulder[0]);
         limits.add(shoulder[1]);
       }
+      const frame = node.userData.timberFrame;
+      if (frame) {
+        limits.add(frame[0]);
+        limits.add(frame[1]);
+      }
       const support = node.userData.footings;
       if (support) {
         limits.add(support[0]);
@@ -389,6 +394,8 @@ export function animate(spark, mat, clock) {
         // Static architecture and its new support must attenuate together.
         if (!id && support)
           id = lo >= support[0] && lo < support[1] ? 65535 : 65530;
+        // Preserve painted timber above the continuous rock support.
+        if (frame && lo >= frame[0] && lo < frame[1]) id = 65530;
         if (shoulder && lo >= shoulder[0] && lo < shoulder[1]) id = 65529;
         if (detail) id = 65536 + node.userData.actor;
         if (key.startsWith("join")) id += 262144;

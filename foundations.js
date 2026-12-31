@@ -14,7 +14,8 @@ export function foundations(key) {
   if (!group) return null;
   const { origin, rows } = group;
   const parts = [];
-  let total = 0;
+  let total = 0,
+    frame;
   for (const [id, x, y, z, rx, rz, floor, dx, dz, wood] of rows) {
     let seed = Number(id.replace(/\D/g, "")) + 1421;
     const rand = () =>
@@ -170,9 +171,71 @@ export function foundations(key) {
         }
       }
     }
+    // H-0806 has two rows of six surveyed posts, 3.7 units apart.
+    // The stone plinths, ties and knee braces below the floor are inferred.
+    // Work from the surveyed sill, independent of the camera and mesh LOD.
+    if (id === "H-0806") {
+      const start = total + i;
+      const timber = [56, 39, 25],
+        ink = [37, 31, 22];
+      for (const side of [-1, 1]) {
+        const c = side * 5.75;
+        for (let j = 0; j < 6; j++) {
+          const a = (j - 2.5) * 3.7;
+          mark(a, 0.15, c, 0.77, 0.35, 0.71, 0, shadow, 0.9);
+          mark(a, 0.52, c, 0.63, 0.23, 0.58, 0, stone, 1.22);
+          mark(a, 0.78, c, 0.51, 0.16, 0.47, 0, earth, 0.92);
+          mark(a, 0.96, c, 0.37, 0.14, 0.35, 0, ink, 0.94);
+          mark(a, 4.68, c, 0.38, 0.32, 0.38, 0, ink, 1);
+          mark(a, 14.4, c, 0.58, 0.34, 0.43, 0, beam, 1.03);
+          for (const dir of [-1, 1]) {
+            if (j + dir < 0 || j + dir > 5) continue;
+            for (let k = 0; k < 9; k++) {
+              const t = k / 8;
+              mark(
+                a + dir * t * 1.46,
+                12.28 + 2.23 * t,
+                c,
+                0.165,
+                0.208,
+                0.148,
+                0,
+                timber,
+                1.03 + 0.12 * t,
+              );
+            }
+          }
+        }
+        for (let j = -39; j <= 39; j++) {
+          const a = j * 0.25,
+            tone = 0.96 + 0.08 * Math.sin(j * 0.65);
+          mark(a, 4.68, c, 0.26, 0.17, 0.19, 0, timber, tone);
+          mark(a, 4.84, c, 0.23, 0.076, 0.21, 0, earth, 0.83 * tone);
+          mark(a, 14.67, c, 0.27, 0.245, 0.24, 0, ink, tone);
+        }
+        for (let j = -24; j <= 24; j++) {
+          const q = j * 0.25;
+          mark(side * 9.25, 4.37, q, 0.21, 0.18, 0.27, 0, timber, 0.9);
+          mark(side * 9.25, 14.45, q, 0.23, 0.22, 0.29, 0, ink, 1);
+          if (Math.abs(q) > 3.5)
+            mark(
+              side * 9.25,
+              12.1 + (5.75 - Math.abs(q)) * 0.99,
+              q,
+              0.18,
+              0.19,
+              0.19,
+              0,
+              beam,
+              0.79,
+            );
+        }
+      }
+      frame = [start, total + i];
+    }
     if (i * 16 > buf.length) throw Error("Footing capacity " + id);
     total += i;
     parts.push(buf.subarray(0, i * 16));
   }
-  return { total, parts };
+  return { total, parts, frame };
 }

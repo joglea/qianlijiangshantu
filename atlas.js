@@ -121,6 +121,7 @@ export async function read(key, x, range = null, indexed = false) {
   }
   if (packed.trees) mesh.userData.copse = [baseEnd, baseEnd + packed.trees];
   if (packed.fill) mesh.userData.shoulder = [n, n + packed.fill];
+  if (packed.frame) mesh.userData.timberFrame = packed.frame;
   if (packed.footings) mesh.userData.footings = [n, n + packed.footings];
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
