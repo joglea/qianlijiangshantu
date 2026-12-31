@@ -180,6 +180,11 @@ export function subjectOrder(spark, layer) {
       return;
     }
     if (!matches(cache, camera)) return prepare(camera);
+    // Use a deterministic full ordering on both sides of a pause/reset.
+    // Optical bands depend on list length. Do not switch a still image
+    // between native and compact ranks when the async filter finishes.
+    // Keep preparing the compact list above for the next animated frame.
+    if (this.material?.uniforms?.movementGain?.value === 0) return;
     if (cache.count) {
       camera.userData.compactWater = true;
       // A locked subject is already sorted. Return unused high-water-mark

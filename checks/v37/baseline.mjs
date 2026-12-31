@@ -3,9 +3,14 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 // Restore the last release for pressure tests. Swap both page and
 // worker code, keep the same public assets and installed Spark version.
+// The painted control keeps the current mineral shader. Comparing it
+// with the release isolates scheduling from deliberate colour changes.
+const painted = process.argv.includes("--painted");
 const source = new Map();
 for (const name of [
   "main.js",
+  "still-layer.js",
+  "subject-order.js",
   "rock-detail.js",
   "stone-forecast.js",
   "forecast.worker.js",
@@ -16,6 +21,7 @@ for (const name of [
   "view-order.js",
   "opacity-bands.js",
 ]) {
+  if (painted && name === "renderer.js") continue;
   source.set(
     resolve(name).replaceAll("\\", "/"),
     execFileSync(
@@ -45,7 +51,10 @@ const plugins = () => [
   },
 ];
 await build({
-  build: { copyPublicDir: false, outDir: "checks/v37/previous" },
+  build: {
+    copyPublicDir: false,
+    outDir: painted ? "checks/v37/painted" : "checks/v37/previous",
+  },
   plugins: plugins(),
   worker: { plugins },
   logLevel: "warn",
