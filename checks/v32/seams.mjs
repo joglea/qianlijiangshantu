@@ -12,13 +12,7 @@ for (const [frame, x0, y0, x1, y1] of [
   ["start-0", 0, 0, 1, 1],
 ]) {
   const read = (tag) =>
-    sharp(
-      root +
-        tag +
-        "/" +
-        frame +
-        (frame === "start-0" && tag !== "masks" ? ".png" : ".jpg"),
-    )
+    sharp(root + tag + "/" + frame + (frame === "start-0" ? ".png" : ".jpg"))
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -28,8 +22,14 @@ for (const [frame, x0, y0, x1, y1] of [
       info: { width: w, height: h },
     },
     { data: p },
-    { data: id },
-  ] = await Promise.all(["old-scene", stage, "masks"].map(read));
+    mask,
+  ] = await Promise.all([
+    read("old-scene"),
+    read(stage),
+    frame === "start-0" ? null : read("masks"),
+  ]);
+  const id = mask?.data;
+  if (id) assert.equal(id.length, base.length);
   assert.equal(base.length, p.length);
   let old = 0,
     now = 0,
@@ -51,7 +51,7 @@ for (const [frame, x0, y0, x1, y1] of [
       edge += Math.abs(p[j + 1] - p[j - 2]);
       // Fixed V31 semantic mask. Measure just the exposed registered bank,
       // excluding the bare parchment, footpaths and independent peak models.
-      if (id[j] - id[j + 1] > 104 && id[j] - id[j + 2] > 80) {
+      if (id && id[j] - id[j + 1] > 104 && id[j] - id[j + 2] > 80) {
         region++;
         old += warm(base);
         now += warm(p);

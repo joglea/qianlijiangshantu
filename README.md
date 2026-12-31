@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第三十一版
+# 千里江山图 · 入画　第三十二版
 
 ## 运行网页
 
@@ -11,6 +11,35 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第三十二版　山脚补色、背坡疏林和快转
+
+[打开网页](http://127.0.0.1:4188/) · [同机位对照](checks/v32/第三十二版网页验收.html) · [验收汇总](checks/v32/summary.json) · [静态网页包](千里江山图-第三十二版-静态网页.zip)
+
+- 把地形分组边长由 16 缩到 8 个场景单位，按组内高斯的长短轴限定近景细分候选。排序仍按当前视角更新。原有画布尺寸、模型精度档、最大细分预算和高斯半径不变。
+- 在测绘坡面露出赭色的位置沿原始观察方向向内补充三轴高斯。原始高斯仍然排在记录前部，瀑布和物件索引继续使用原地址。背面山石、疏林、柱础及横枋均为推演。
+- `groves32.py` 使用 Python、NumPy、SciPy 和原有 `reverse14.py` 的枝叶生成算法。已有本版完整静态资源时无需运行。沿用第三十一版资源时，请从项目根目录执行 `python groves32.py` 生成 `groves32.json` 和 `public/relief/grove-*.gsz`。870 棵树各有独立的三维树干、树根、分枝和叶簇，树位在 35 个分区通过筛选。30 号分区没有同时满足坡度、遮挡和根部距离条件的位置，未额外植树。
+- 在 H-0806 原有的两排长柱上补充石础、横枋及斜撑。楼板、窗扇与屋顶保持原位。结构件与岩台分开着色。
+
+### 复查方法
+
+沿用下文第三十一版的构建和浏览器测试步骤，输出目录调整为 `checks/v32/`。三座山连续快转统一使用 `0801 0906 0803` 的顺序。第三十一版专用的 perf、leads、colour、rims 不参与本版判定。运行以下新增测试时使用本地 4190 预览。旧版构建的 HTML 和 assets 放入 `checks/v32/reference/`，旧版图录结果使用 `checks/v31/final/full.json`。新旧版本在相同场景和分辨率分别记录两次，另保留一组并发压力观察。
+
+```powershell
+$env:QIANLI_CHECK_DIR = "checks/v32/"
+node checks/v32/shoulders.mjs
+node checks/v32/groves.mjs
+node checks/v32/pier.mjs
+node checks/v32/survey.mjs old-scene review
+# 下面的 identity 构建使用第三十一版渲染源码，保留本版检查脚本。
+node checks/v32/identity.mjs
+$env:QIANLI_REFERENCE_BUNDLE = "checks/v32/id"
+node checks/v32/survey.mjs masks
+Remove-Item Env:\QIANLI_REFERENCE_BUNDLE
+node checks/v32/seams.mjs review
+```
+
+首次基准与正式版的计时目录分别为 `original` 和 `timed`，独立复测使用 `clean` 和 `v32test`，并发测试使用 `control` 和 `repeat`。旧版计时设置 `QIANLI_REFERENCE_BUNDLE=checks/v32/reference`，新版使用正式构建。测试完运行 `node checks/v30/summary.mjs` 和 `node checks/v32/regression.mjs`。四个山脚窗口以原先地形层的材质分类作遮罩，统计较浓的赭色像素。此数据不能推算全卷还原率。原始验收使用第三十一版材质遮罩。复测需在旧版源码上运行 identity 并使用生成的分类构建，避免把新增树冠算进原先地形。
 
 ## 第三十一版　背坡、山居和快转
 
