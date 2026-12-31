@@ -15,7 +15,6 @@ export function shoulders(key, data, n) {
   const fp = (i, k) => half[data[i + k * n] | (data[i + (k + 1) * n] << 8)];
   let count = 0;
   for (let i = 0; i < n; i++) {
-    if (data[i] < data[n + i] + 3 || data[i + 2 * n] + 20 > data[i]) continue;
     const y = fp(i, 6) + 100;
     if (y < 9) continue;
     const z = fp(i, 8),
@@ -26,6 +25,10 @@ export function shoulders(key, data, n) {
       v >= 580 ||
       cos * y < Math.max(0, (205 - v) * 0.82) + 1.8
     )
+      continue;
+    // Infer the covering rock at steep projecting shoulders. At low
+    // banks leave bare ink and the wet margins of the painting alone.
+    if (z < 88 && (data[i] < data[n + i] + 3 || data[i + 2 * n] + 20 > data[i]))
       continue;
     const col = Math.floor((fp(i, 4) + 192) / step);
     if (col < 0 || col >= nx) continue;
@@ -52,9 +55,20 @@ export function shoulders(key, data, n) {
       0.055 * (x + mid) - 0.049 * z + 0.032 * y + 1.25 * rib,
     );
     const fleck = Math.sin(1.59 * x - 0.79 * y + 0.49 * z + rib);
-    const d = step * (2.46 + 0.38 * fold + 0.22 * rib + 0.12 * fleck);
+    // Blend a narrow cap over the cut into deeper shelves on the
+    // projecting bank. Depth is measured along the scroll sightline.
+    const u = Math.min(1, Math.max(0, (z + 12 * fold + 7 * rib - 72) / 96));
+    const rise = u * u * (3 - 2 * u);
+    const d = Math.min(
+      (y - 3) / sin,
+      Math.min(1.65, step) *
+        (0.94 +
+          0.14 * fold +
+          0.09 * rib +
+          rise * (10.2 + 1.04 * fold + 0.54 * rib + 0.27 * fleck)),
+    );
     const light =
-      0.97 + 0.11 * rib + 0.09 * fleck + 0.002 * (data[i + n] - 112);
+      0.97 + 0.11 * rib + 0.09 * fleck + 0.0008 * (data[i + n] - 112);
     out[j] = Math.round((89 + 17 * fold) * light);
     out[j + 1] = Math.round((112 + 6 * fold) * light);
     out[j + 2] = Math.round((91 - 10 * fold) * light);
@@ -67,9 +81,9 @@ export function shoulders(key, data, n) {
     out[j + 10] = 0;
     out[j + 11] = 128;
     out[j + 15] = Math.round(34 + rib * 6);
-    out[j + 12] = a;
-    out[j + 13] = b;
-    out[j + 14] = c;
+    out[j + 12] = a + Math.round(rise * 7);
+    out[j + 13] = b + Math.round(rise * 11);
+    out[j + 14] = c + Math.round(rise * 13);
     j += 16;
   }
   return out;
