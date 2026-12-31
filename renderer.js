@@ -766,7 +766,7 @@ export function makeRenderer(canvas) {
     draw,
     rocks,
     orderStats: order.stats,
-    frameReady: order.ready,
+    frameReady: () => order.ready(spark.sorting || spark.sortDirty),
     invalidate,
     motionStatus: movement.status,
     pigmentReady: coverage.ready,

@@ -72,7 +72,7 @@ export function flightOrder(gl) {
   }
   return {
     stats,
-    ready() {
+    ready(sorting = false) {
       const now = performance.now();
       const period = now - previousTick;
       previousTick = now;
@@ -99,6 +99,20 @@ export function flightOrder(gl) {
       // A stationary waterfall has no next camera sort to overlap.
       // Leave it a single in-flight draw. The full-rate animation clock
       // continues advancing while another tab uses the same GPU.
+      // A full Spark depth readback shares the GPU with the just-issued
+      // colour pass. Leave some of its latency between submissions rather
+      // than consuming both slots on consecutive refreshes. A signalled
+      // fence has already returned above, even if the worker is still sorting.
+      if (
+        sprint &&
+        relief &&
+        sorting &&
+        queue.length === 1 &&
+        now - queue[0].time < Math.min(48, 2.4 * cadence)
+      ) {
+        stats.blocked++;
+        return false;
+      }
       if (steadyWater || (subject && stats.age > 34)) {
         stats.blocked++;
         return false;

@@ -43,6 +43,21 @@ try {
   q.end(true, true);
   t += 110;
   assert(!q.ready(), "never admit a third pending frame after a slow start");
+  const flight = flightOrder({
+    TIMEOUT_EXPIRED: 37147,
+    fenceSync: () => ({}),
+    deleteSync() {},
+    clientWaitSync: () => 37147,
+  });
+  flight.end(true, true, false, false, false, true);
+  t += 17;
+  assert(
+    !flight.ready(true),
+    "avoid back-to-back submissions during a pending sort",
+  );
+  t += 34;
+  assert(flight.ready(true), "allow overlap while still awaiting the sort");
+  assert(flight.ready(false), "keep the normal fast path without a sort");
   console.log("Late waterfall resumes immediately, single submission retained");
 } finally {
   globalThis.performance = clock;
