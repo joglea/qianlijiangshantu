@@ -4,7 +4,7 @@ import fs from "node:fs";
 import sharp from "sharp";
 import { gunzipSync } from "fflate";
 const url = process.env.TEST_URL || "http://127.0.0.1:4190/";
-const dest = "checks/";
+const dest = process.env.QIANLI_CHECK_DIR || "checks/";
 fs.mkdirSync(dest, { recursive: true });
 const err = [],
   network = new Set();
@@ -166,23 +166,51 @@ try {
   assert(!network.size);
   assert(!err.length);
   const rows = JSON.parse(fs.readFileSync("dist/atlas/atlas.json", "utf8"));
+  const catalog = JSON.parse(fs.readFileSync("peaks.json", "utf8"));
+  const relief = JSON.parse(fs.readFileSync("reverse14.json", "utf8"));
+  const orbit = new Set();
   let total = 0;
+  result.orbitLOD = 0;
   for (const file of fs
     .readdirSync("dist/atlas")
     .filter((f) => f.endsWith("gsp"))) {
     const c = gunzipSync(fs.readFileSync("dist/atlas/" + file)),
       n = c.length / 16;
     assert(Number.isInteger(n) && n > 0);
-    if (!/^(far|distant|ridge|draft)/.test(file)) total += n;
+    // orbit-bake.py stores a second resolution, including the same
+    // registered face. Verify each channel before counting it separately.
+    if (file.startsWith("arc")) {
+      const id = file.slice(3, -4),
+        peak = catalog[id];
+      assert(peak && !orbit.has(id), file);
+      orbit.add(id);
+      const meta = relief[peak.key];
+      const fixed =
+        peak.front + peak.count - peak.shell + meta.trees * meta.perTree;
+      assert(n > fixed && n <= fixed + peak.shell - peak.front, file);
+      const full = gunzipSync(
+        fs.readFileSync("dist/atlas/" + peak.key + ".gsp"),
+      );
+      assert.equal(full.length, 16 * peak.count);
+      for (let i = 0; i < 16; i++) {
+        assert(
+          !Buffer.compare(
+            c.subarray(i * n, i * n + peak.front),
+            full.subarray(i * peak.count, i * peak.count + peak.front),
+          ),
+          file + " front " + i,
+        );
+      }
+      result.orbitLOD += n;
+    } else if (!/^(far|distant|ridge|draft)/.test(file)) total += n;
     assert(!c.subarray(12 * n, 15 * n).includes(0), file + " zero scale");
   }
   result.gorges = Object.values(
     JSON.parse(fs.readFileSync("gorges.json", "utf8")),
   ).reduce((a, b) => a + b, 0);
   result.splats = total;
-  const peaks = Object.values(
-    JSON.parse(fs.readFileSync("peaks.json", "utf8")),
-  );
+  const peaks = Object.values(catalog);
+  assert.equal(orbit.size, peaks.length);
   assert.equal(peaks.length, 128);
   result.summits = peaks.reduce((s, p) => s + p.count, 0);
   result.distantLOD =

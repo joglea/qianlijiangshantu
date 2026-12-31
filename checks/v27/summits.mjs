@@ -170,6 +170,6 @@ assert.equal(totals.peaks, 128);
 assert(totals.cached > 0 && totals.intersections > 0);
 console.log(totals);
 fs.writeFileSync(
-  "checks/v27/summits.json",
+  (process.env.QIANLI_CHECK_DIR || "checks/v27/") + "summits.json",
   JSON.stringify({ ...totals, passed: true }),
 );

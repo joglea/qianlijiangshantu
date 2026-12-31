@@ -1,4 +1,4 @@
-# 千里江山图 · 入画　第二十九版
+# 千里江山图 · 入画　第三十版
 
 ## 运行网页
 
@@ -11,6 +11,43 @@ npm run preview
 ```
 
 已有静态网页包可以直接解压后通过 HTTP 提供整个目录，免去构建步骤。页面需要 WebGL 2。文档中的原卷、验收记录与测试截图链接指向本地工程包。
+
+## 第三十版　首屏与环视
+
+[打开首页](http://127.0.0.1:4188/)后，拖动鼠标进入环视，滚轮推近或拉远。首页尚未进入环视时，滚轮保持展卷功能，也可以按住 Ctrl 加滚轮直接缩放。按 F 飞行，WASD 移动，R 返回首页。
+
+首屏、环视与缩放共用一套 Three.js 透视相机、Spark 三维高斯和自定义着色器。远景使用长焦对齐画心，推近时连续缩短镜头距离。首页不再先绘制只含正面的模型。原色对照、全卷俯览和独立图录的正面保留各自的登记视角。鼠标按下时锁住悬停视差，切入飞行时先保持视角，移动后平滑打开视场。
+
+青绿山体与空白绢底分开处理。雾层独立，山石不再因远近被削减不透明度。使用固定的模型顺序打破同一深度分桶里的排序平局，并按斜角预取岸坡与山脊。原卷只在离线烘焙和验收时读取。正面尽量保持原卷构图和设色，侧背坡、遮挡处的植被与地形仍属推演。局部山脚、远山衔接和个别建筑的支撑关系仍有偏差。
+
+[网页验收与滑动对照](checks/v30/第三十版网页验收.html) · [测试汇总](checks/v30/summary.json) · [静态部署包](千里江山图-第三十版-静态网页.zip)
+
+使用本地完整资源构建后，在 4190 端口启动预览。在另一个 PowerShell 窗口执行以下命令。对照旧版需要本地保留的第二十九版验收画面和原卷采样数据。
+
+```powershell
+$env:QIANLI_CHECK_DIR = "checks/v30/"
+node checks/v30/start.mjs home 1200 --ring
+node checks/v30/start.mjs phone 390 --ring
+node checks/v29/sweep.mjs final
+node checks/v29/sweep.mjs final 390
+node checks/v29/sweep.mjs final 1200 0906
+$env:TIMING = "1"
+node checks/v28/orbit.mjs timed 0906 0801 0803
+Remove-Item Env:\TIMING
+node checks/v14/rapid.mjs mountain http://127.0.0.1:4190/ --water --stress
+node checks/v14/rapid.mjs falls http://127.0.0.1:4190/ --water --stress --falls
+node checks/v27/transition.mjs
+node checks/v29/peaks.mjs
+node checks/v20/flow.mjs
+node checks/v29/pivot.mjs
+node checks/v26/dolly.mjs
+node clearance11.mjs
+node checks/v27/summits.mjs
+node checks/v30/compare.mjs
+$env:QIANLI_CHECK_DIR = "checks/v30/ui/"
+node check.mjs
+node checks/v30/summary.mjs
+```
 
 ## 第二十九版　转动与推近
 
