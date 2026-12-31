@@ -1,0 +1,76 @@
+// Complete the underside of exposed ochre shoulders. The source centres
+// lie on the measured slope (bake.py). Move inward along the registered
+// line of sight, leaving the original colour, covariance and position intact.
+import { half } from "./order-grid.js";
+import { DataUtils } from "three";
+const sin = 0.405,
+  cos = Math.sqrt(1 - sin * sin);
+const axis = (r) => Math.round(1 + ((12 + Math.log(r)) * 254) / 21);
+export function shoulders(key, data, n) {
+  if (!/^(near|shore|far)\d\d$/.test(key)) return null;
+  const coarse = key.startsWith("far"),
+    step = coarse ? 4 : 1.5;
+  const nx = Math.ceil(384 / step),
+    cells = new Uint32Array(nx * Math.ceil(580 / step));
+  const fp = (i, k) => half[data[i + k * n] | (data[i + (k + 1) * n] << 8)];
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (data[i] < data[n + i] + 3 || data[i + 2 * n] + 20 > data[i]) continue;
+    const y = fp(i, 6) + 100;
+    if (y < 9) continue;
+    const z = fp(i, 8),
+      v = 400 + sin * z - cos * y;
+    if (
+      z < -455 ||
+      v < 0 ||
+      v >= 580 ||
+      cos * y < Math.max(0, (205 - v) * 0.82) + 1.8
+    )
+      continue;
+    const col = Math.floor((fp(i, 4) + 192) / step);
+    if (col < 0 || col >= nx) continue;
+    const k = Math.floor(v / step) * nx + col;
+    if (!cells[k]) count++;
+    cells[k] = i + 1;
+  }
+  if (!count) return null;
+  const out = new Uint8Array(count * 16),
+    xyz = new Uint16Array(out.buffer);
+  const mid = 768 + Number(key.slice(-2)) * 384;
+  const a = axis(step * 0.48),
+    b = axis(step * 0.39),
+    c = axis(step * 0.93);
+  let j = 0;
+  for (let k = 0; k < cells.length; k++) {
+    const i = cells[k] - 1;
+    if (i < 0) continue;
+    const x = fp(i, 4),
+      y = fp(i, 6) + 100,
+      z = fp(i, 8);
+    const rib = Math.sin(0.14 * (x + mid) + 0.09 * y + 0.08 * z);
+    const fold = Math.sin(
+      0.055 * (x + mid) - 0.049 * z + 0.032 * y + 1.25 * rib,
+    );
+    const fleck = Math.sin(1.59 * x - 0.79 * y + 0.49 * z + rib);
+    const d = step * (2.46 + 0.38 * fold + 0.22 * rib + 0.12 * fleck);
+    const light =
+      0.97 + 0.11 * rib + 0.09 * fleck + 0.002 * (data[i + n] - 112);
+    out[j] = Math.round((89 + 17 * fold) * light);
+    out[j + 1] = Math.round((112 + 6 * fold) * light);
+    out[j + 2] = Math.round((91 - 10 * fold) * light);
+    out[j + 3] = 243;
+    xyz[j / 2 + 2] = DataUtils.toHalfFloat(x);
+    xyz[j / 2 + 3] = DataUtils.toHalfFloat(y - 100 - sin * d);
+    xyz[j / 2 + 4] = DataUtils.toHalfFloat(z - cos * d);
+    // Tilt the long axis towards the registered ray, so the projected
+    // footprint stays narrow at the silhouette. Octahedral axis = -X.
+    out[j + 10] = 0;
+    out[j + 11] = 128;
+    out[j + 15] = Math.round(34 + rib * 6);
+    out[j + 12] = a;
+    out[j + 13] = b;
+    out[j + 14] = c;
+    j += 16;
+  }
+  return out;
+}

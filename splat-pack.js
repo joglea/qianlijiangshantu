@@ -1,3 +1,4 @@
+import { shoulders } from "./shoulders.js";
 import { foundations } from "./foundations.js";
 import { indexCentres } from "./order-grid.js";
 import { ends } from "./rock-grain.js";
@@ -46,11 +47,13 @@ export function packSplats(job) {
   if (fit) data = replaceBank(data, fit, true);
   const stride = data.byteLength / 16,
     offset = range?.offset ?? 0,
-    n = range?.count ?? stride,
-    support = !range && foundations(key),
-    cap = Math.ceil((n + (support?.total || 0)) / 2048) * 2048;
+    n = range?.count ?? stride;
   if (!Number.isInteger(stride) || !n || offset < 0 || n + offset > stride)
     throw Error("Incomplete " + key);
+  const support = !range && foundations(key),
+    collar = !range && shoulders(key, data, n),
+    fill = collar ? collar.length / 16 : 0,
+    cap = Math.ceil((n + fill + (support?.total || 0)) / 2048) * 2048;
   const bytes = new Uint8Array(cap * 16);
   for (let k = 0; k < 16; k++)
     for (let i = 0; i < n; i++)
@@ -73,9 +76,20 @@ export function packSplats(job) {
       packed.bytes.set(part, packed.total * 16);
       packed.total += part.length / 16;
     }
+  if (fill) {
+    packed.bytes.set(collar, packed.total * 16);
+    packed.total += fill;
+  }
   const buckets =
     job.indexed && packed.total > 12000
       ? indexCentres(packed.bytes, packed.total)
       : null;
-  return { ...packed, baseEnd, n, buckets, footings: support?.total || 0 };
+  return {
+    ...packed,
+    baseEnd,
+    n,
+    buckets,
+    fill,
+    footings: support?.total || 0,
+  };
 }

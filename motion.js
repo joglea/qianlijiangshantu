@@ -153,6 +153,11 @@ export function animate(spark, mat, clock) {
    }
    bool sourceFace=(actor&4194304u)!=0u;
    actor&=~4194304u;
+   // The extra mass belongs only to the reconstructed 3D terrain.
+   if(actor==65529u){
+     if(away<.5)return;
+     actor=65535u;
+   }
    uint materialId=actor&65535u;
    bool ridgeInk=materialId>=64384u && materialId<64512u;
    if(ridgeInk)materialId-=384u;
@@ -324,6 +329,11 @@ export function animate(spark, mat, clock) {
         continue;
       const offset = node.userData.motionOffset || 0;
       const limits = new Set([0, count]);
+      const shoulder = node.userData.shoulder;
+      if (shoulder) {
+        limits.add(shoulder[0]);
+        limits.add(shoulder[1]);
+      }
       const support = node.userData.footings;
       if (support) {
         limits.add(support[0]);
@@ -374,6 +384,7 @@ export function animate(spark, mat, clock) {
         // Static architecture and its new support must attenuate together.
         if (!id && support)
           id = lo >= support[0] && lo < support[1] ? 65535 : 65530;
+        if (shoulder && lo >= shoulder[0] && lo < shoulder[1]) id = 65529;
         if (detail) id = 65536 + node.userData.actor;
         if (key.startsWith("join")) id += 262144;
         if (lo < front) id += 4194304;

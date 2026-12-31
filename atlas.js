@@ -111,6 +111,7 @@ export async function read(key, x, range = null, indexed = false) {
     mesh.userData.core = interiors[key];
     mesh.userData.shell = peaks[key.slice(4)];
   }
+  if (packed.fill) mesh.userData.shoulder = [n, n + packed.fill];
   if (packed.footings) mesh.userData.footings = [n, n + packed.footings];
   if (cascadeRanges) mesh.userData.cascades = cascadeRanges;
   if (Array.isArray(x)) mesh.position.fromArray(x);
