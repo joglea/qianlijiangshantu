@@ -41,6 +41,7 @@ async function init() {
     draw,
     orderStats,
     frameReady,
+    invalidate,
     motionStatus,
     pigmentReady,
     rocks,
@@ -1228,6 +1229,7 @@ async function init() {
   await spark.update({ scene, camera: setup(s, state) });
   if (params.has("review")) {
     // Deterministic, optional timing and layer isolation for image tests.
+    window.redrawSplats = invalidate;
     window.sampleWater = (time, layers = 15) => {
       state.waterSample = time == null ? undefined : time;
       state.waterLayers = layers;

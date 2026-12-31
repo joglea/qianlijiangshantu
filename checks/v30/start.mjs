@@ -145,6 +145,8 @@ try {
         if (i > 160) throw Error("loading");
         await next();
       }
+      const held = window.redrawSplats && read().data;
+      window.redrawSplats?.();
       const ref = gl.drawElementsInstanced;
       let alpha;
       gl.drawElementsInstanced = function (...args) {
@@ -163,6 +165,8 @@ try {
       const img = read(),
         a = img.data,
         pic = box.toDataURL("image/jpeg", 0.96);
+      if (held && diff(held, a).mae >= 0.01)
+        throw Error("Cached and fresh frames differ at " + step);
       if (step === "first") window.openingPixels = a.slice();
       const delta = diff(a, window.openingPixels),
         active = diff(a, live);
@@ -285,8 +289,11 @@ try {
     ),
   );
   const angles = [launch.before, ...launch.path].map((t) => t.fov);
-  assert(Math.abs(angles.at(-1) - 2*Math.atan(.5/2.35)*180/Math.PI)<.05,
-    "Flight lens did not settle "+JSON.stringify(angles.slice(-12)));
+  assert(
+    Math.abs(angles.at(-1) - (2 * Math.atan(0.5 / 2.35) * 180) / Math.PI) <
+      0.05,
+    "Flight lens did not settle " + JSON.stringify(angles.slice(-12)),
+  );
   for (let i = 1; i < angles.length; i++)
     assert(Math.abs(angles[i] - angles[i - 1]) < 4.5);
   const initial = recap[0];

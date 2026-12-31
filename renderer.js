@@ -4,6 +4,7 @@ import silk from "./silk.glsl?raw";
 import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
 import mineral from "./mineral.json";
+import { stillLayer } from "./still-layer.js";
 import { flightOrder } from "./flight-order";
 import { lensExtension } from "./lens.js";
 import { stonePass } from "./cover-pass";
@@ -432,7 +433,20 @@ export function makeRenderer(canvas) {
     order.stats.height = H;
     u.pixel.value.set(1 / W, 1 / H);
   }
+  const unchanged = stillLayer(scene, spark, layer, mat);
+  let canHold = false;
+  // Discard the target after GPU context restoration and allow explicit
+  // frame capture tools to compare a retained target to a fresh draw.
+  const invalidate = () => unchanged(null, false);
+  canvas.addEventListener("webglcontextrestored", invalidate);
   function setup(s, state) {
+    canHold =
+      s.mist !== undefined &&
+      !s.flight &&
+      !state.isolated &&
+      !state.raw &&
+      !state.flat &&
+      !s.canonical;
     const camera = state.flat || s.canonical ? ortho : cam;
     const offset = lensExtension(s);
     const radius = s.radius + offset;
@@ -450,7 +464,7 @@ export function makeRenderer(canvas) {
         ? !!s.mountain
         : s.mist !== undefined && (!s.flight || s.span < 340));
     monitorOrbit = direct && !state.isolated && !s.flight;
-    camera.userData.terrainOrbit=monitorOrbit;
+    camera.userData.terrainOrbit = monitorOrbit;
     local.enable(direct && camera);
     coverage.setup(direct, s.span, state.fit, s.radius, s.mountain);
     spark.maxStdDev = T.MathUtils.lerp(fullStdDev, 2.06, fast);
@@ -585,6 +599,20 @@ export function makeRenderer(canvas) {
   function draw(camera, band = null, waitForOrder = false) {
     u.sceneInk.value = layer.texture;
     u.pixel.value.set(1 / layer.width, 1 / layer.height);
+    if (
+      unchanged(
+        camera,
+        canHold && !band && !waitForOrder && !rocks.pending,
+        u.clockS.value,
+        mat.uniforms.waterLayers.value,
+        mat.userData.subject?.objectId,
+      )
+    ) {
+      order.stats.reused = (order.stats.reused || 0) + 1;
+      r.setRenderTarget(null);
+      r.render(post, screen);
+      return true;
+    }
     r.setRenderTarget(layer);
     // Let the in-flight sort finish before generating another multi-million
     // record buffer. Projection, motion and shading still run every frame.
@@ -641,6 +669,7 @@ export function makeRenderer(canvas) {
     rocks,
     orderStats: order.stats,
     frameReady: order.ready,
+    invalidate,
     motionStatus: movement.status,
     pigmentReady: coverage.ready,
   };
