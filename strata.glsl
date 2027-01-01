@@ -66,6 +66,12 @@ vec3 stainRidge(int layer,vec3 base,vec4 swatch,float u,float t,float run,
   float broken=smoothstep(-.45,.52,flute-.41*side+.31*spur);
   float dark=1.-smoothstep(.045,.19,abs(edge+.11));
   float chalk=1.-smoothstep(.02,.21,abs(edge-.14));
+  // Carry some of this very peak's front ochre across its lower
+  // reverse flank. Keep the local tonal relief and the existing ink.
+  float dryFoot=smoothstep(.55,.91,t-.085*pocket+.048*side);
+  float dryValue=dot(bodyColour,vec3(.26,.60,.14));
+  vec3 clay=earth*clamp(.97+1.84*(dryValue-.38),.57,1.28);
+  bodyColour=mix(bodyColour,clay,.52*dryFoot*(1.-.6*high));
   bodyColour*=1.+(.13*chalk-.24*dark)*broken+.044*flute;
   return mix(base,clamp(bodyColour,0.,1.),gain*body);
 }

@@ -3,7 +3,7 @@ import { SparkRenderer } from "@sparkjsdev/spark";
 import silk from "./silk.glsl?raw";
 import pigment from "./pigment.glsl?raw";
 import { eye, bank, pitch } from "./timeline";
-import mineral from "./mineral.json";
+import { bedPalette } from "./bed-palette";
 import { stillLayer } from "./still-layer.js";
 import { flightOrder, sameFlightDepth, overlapsRelief } from "./flight-order";
 import { closeFlight, lensExtension } from "./lens.js";
@@ -101,22 +101,7 @@ export function makeRenderer(canvas) {
       "#ifdef PREMULTIPLIED_ALPHA",
       "rgba.rgb=pigment(brushWorld,rgba.rgb,brushWeights);\n#ifdef PREMULTIPLIED_ALPHA",
     );
-  const pixels = new Uint8Array(256 * 12 * 4);
-  for (let i = 0; i < 256 * 12; i++) {
-    pixels[i * 4] = mineral[i * 3];
-    pixels[i * 4 + 1] = mineral[i * 3 + 1];
-    pixels[i * 4 + 2] = mineral[i * 3 + 2];
-    pixels[i * 4 + 3] = 255;
-  }
-  const palette = new T.DataTexture(
-    pixels,
-    256,
-    12,
-    T.RGBAFormat,
-    T.UnsignedByteType,
-  );
-  palette.minFilter = palette.magFilter = T.LinearFilter;
-  palette.needsUpdate = true;
+  const palette = bedPalette();
   Object.assign(mat.uniforms, {
     mineral: { value: palette },
     meeting: { value: null },
@@ -254,6 +239,7 @@ export function makeRenderer(canvas) {
       float ledges=sin(wp.z*.084+wp.y*.149+ridge*2.+vein*.7);
       float y=wp.y+ridge*15.+vein*8.+ledges*4.;
       vec2 coord=vec2(wp.x-576.+ridge*17.,y)/vec2(13824.,288.);
+      coord.y=clamp(coord.y*12.,.5,11.5)/16.;
       vec3 swatch=textureLod(mineral,coord,0.).rgb;
       float lum=dot(rgba.rgb,vec3(.25,.61,.14));
       float value=clamp(.96+1.28*(lum-.37)+.097*ridge+.066*vein+.038*ledges,.54,1.29);
@@ -341,36 +327,35 @@ export function makeRenderer(canvas) {
      rgba.a*=gain;
      if(gain<=.002)return;
    }
-   // Carry a shared mineral ground over the inferred ledges. Follow
-   // height contours on the cut, with slow variation in depth so samples
-   // separated by a steep change in Z do not alternate in colour.
+   // The common substrate and the caps use the same mineral sequence.
+   // Broad changes follow the rock, never the eye. Vary slowly through
+   // depth so the two lips of a steep cut meet in the same colour.
    if(banks>.001 && actor==65535u && wp.y>2.){
-      float a=wp.x+.23*wp.y;
-      float valley=sin(.056*a+.014*wp.z-.055*wp.y);
-      float wall=sin(.131*a+.024*wp.z+1.54*valley);
-      float ledge=sin(.146*wp.y+.043*wp.x+.009*wp.z+1.25*wall);
-      float chipInk=sin(.54*a-.19*wp.y+.068*wp.z+.81*wall);
-      float veinInk=smoothstep(.24,.86,valley+.33*ledge+.22*wall);
-      float elev=smoothstep(16.,200.,wp.y+18.*valley);
-      vec3 tint=mix(vec3(.426,.414,.272),vec3(.27,.447,.36),smoothstep(-.56,.49,ledge+.48*wall+.12*chipInk));
-      tint=mix(tint,vec3(.152,.316,.42),(.23+.69*elev)*veinInk);
-      float pigment=.99+.071*wall+.046*ledge+.057*chipInk;
-      float ground=(1.-smoothstep(48.,93.,wp.y+12.*valley))*(1.-smoothstep(80.,173.,wp.z));
-      // High caps overlap at different depths. Give the mineral ground a
-      // common value there and preserve the independent fine rock texture.
-      float peakBed=smoothstep(73.,138.,wp.z)*smoothstep(50.,93.,wp.y);
-      float terrace=1.-smoothstep(-120.,-64.,wp.z);
-      if(supplement)pigment=mix(pigment,.99+.025*valley+.024*wall+.023*chipInk,peakBed);
-      float value=dot(rgba.rgb,vec3(.23,.63,.14));
-      pigment=clamp(pigment+(supplement ? .025 : .318-.17*terrace)*(value-.37),.48,1.28);
-      tint=mix(tint,vec3(.312,.423,.34),.41+.22*ground+.465*peakBed);
-      float veinPressure=smoothstep(.03,.16,rgba.r-rgba.g);
-      tint+=vec3(-.012,.02,.024)*veinPressure;
-      ground*=.88+.12*veinPressure;
-      ground=mix(ground,1.,0.45*terrace*smoothstep(22.,40.,wp.y)*(1.-smoothstep(61.,108.,wp.y)));
-      rgba.rgb+=vec3(-.062,.018,.028)*veinPressure;
-      float mixGround=supplement ? mix(.41+0.55*peakBed,.98,ground) : (.59+0.20*terrace)*ground;
-      rgba.rgb=mix(rgba.rgb,tint*pigment,banks*mixGround*smoothstep(2.,12.,wp.y));
+      float bed=sin(.038*wp.x-.024*wp.y+.009*wp.z);
+      float fold=sin(.067*wp.x+.043*wp.y+.013*wp.z+1.45*bed);
+      float rib=sin(.107*wp.y+.142*wp.x-.023*wp.z+1.81*fold+.51*ridge);
+      float mark=sin(.49*wp.x-.19*wp.y+.064*wp.z+1.16*rib);
+      float rise=smoothstep(8.,171.,wp.y+19.*bed+8.*fold);
+      float slope=.19+.49*rise+.18*bed+.17*fold+.096*rib+.050*vein;
+      float blue=smoothstep(.61,.92,slope);
+      float foot=1.-smoothstep(.07,.34,slope);
+      float layer=smoothstep(.087,.964,slope);
+      // Break the indigo into the edges of folds instead of saturating
+      // the plateau above every crest at a fixed height.
+      layer*=1.-.20*blue*smoothstep(-.87,.46,rib-.54*vein);
+      vec2 address=vec2((wp.x-576.)/13824.,(12.5+3.*layer)/16.);
+      vec3 hue=textureLod(mineral,address,0.).rgb;
+      hue*=mix(vec3(.92,.96,.94),vec3(.78,.86,.99),blue);
+      hue+=vec3(.025,.004,-.008)*(1.-blue)+vec3(.015,.025,.034)*foot;
+      float level=dot(rgba.rgb,vec3(.25,.61,.14));
+      float shade=.96+.064*ridge+.049*rib+.035*mark-.043*fold;
+      shade-=.10*blue*smoothstep(.46,1.,vein+.42*mark);
+      // Preserve the broken ink on the rock and equalise the low tones
+      // where an inferred cap meets the underlying shared terrain.
+      float rockInk=clamp((level-.37)*.84,-.24,.16);
+      shade+=supplement ? .14*rockInk : rockInk;
+      float coverage=smoothstep(2.,17.,wp.y)*banks;
+      rgba.rgb=mix(rgba.rgb,hue*shade,coverage*(supplement?.96:.79));
    }
    // Temper only the warmest exposed edges on the measured terrain.
    // No changes to the orthographic plate or the registered peak faces.
@@ -386,29 +371,26 @@ export function makeRenderer(canvas) {
       float stain=smoothstep(.012,.115,rgba.r-rgba.g)*backEdge;
       rgba.rgb+=banks*(vec3(-.022,.005,.012)*edge+vec3(-.046,.013,.034)*stain);
    }
-   // Rejoin the shared rock, reconstructed cap and exposed silk in a
-   // common mineral wash. It follows the height of the cut, with low
-   // depth sensitivity across overlapping ledges. Keep the independently
-   // projected source faces, ink marks and fine pigment fields intact.
-   if(banks>.001 && (actor==65535u || actor==1u) && wp.y>8.){
+   // Preserve the measured terrain wash on exposed silk and the
+   // registered land between peaks, separately from the hidden bed.
+   if(banks>.001 && actor==1u && wp.y>8.){
       float foot=smoothstep(12.,29.,wp.y)*(1.-smoothstep(60.,104.,wp.y))
                   *(1.-smoothstep(-137.,-62.,wp.z));
       float cap=smoothstep(73.,135.,wp.z)*smoothstep(48.,86.,wp.y);
       float level=dot(rgba.rgb,vec3(.25,.61,.14));
       float warm=smoothstep(-.061,.052,rgba.r-rgba.g);
-      float silkEdge=(actor==1u)?smoothstep(.12,.29,level)*(.22+.78*warm):1.;
+      float silkEdge=smoothstep(.12,.29,level)*(.22+.78*warm);
       float contact=smoothstep(-280.,-175.,wp.z)*smoothstep(-.018,.08,rgba.r-rgba.g);
-      float rim=foot*((actor==1u)?.41*contact:.89+.09*warm);
-      float distant=cap*((actor==1u)?.72*smoothstep(76.,117.,wp.y):supplement?.99:.65);
+      float rim=foot*.41*contact;
+      float distant=cap*.72*smoothstep(76.,117.,wp.y);
       float amount=max(rim,distant)*silkEdge;
       if(amount>.001){
         float bed=sin(.042*wp.x-.018*wp.y+.002*wp.z);
         float fold=sin(.078*wp.x+.041*wp.y+.006*wp.z+1.7*bed);
         vec3 low=mix(vec3(.354,.422,.306),vec3(.248,.409,.348),smoothstep(-.95,.74,bed+.39*fold));
-        // The inferred shoulder meets a slightly brighter shared bed.
-        // Match their low tones but keep the exposed ridge's own ink.
+        // Keep the high, light land at the edge of the silk.
         vec3 highBed=vec3(.295,.412,.343)+vec3(-.011,.002,.012)*bed+vec3(.029);
-        vec3 mineralBed=mix(low+vec3(supplement?.006:0.),highBed,cap);
+        vec3 mineralBed=mix(low,highBed,cap);
         float dry=.985+.034*bed+.022*fold+.48*(level-.38);
         float skyBed=.993+.009*bed+.005*fold+.07*(level-.38);
         rgba.rgb=mix(rgba.rgb,mineralBed*mix(dry,skyBed,cap),banks*amount);
