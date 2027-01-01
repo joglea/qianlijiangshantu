@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { makeBrush } from "./marks.mjs";
 import sharp from "sharp";
 import { gzipSync } from "node:zlib";
 import {
@@ -29,8 +30,11 @@ const crop = async (name, x, w) => {
     .jpeg({ quality: 98, chromaSubsampling: "4:4:4" })
     .toFile(out + name + ".jpg");
 };
-await crop("ridge", -90, 1740);
-await crop("bank", -1160, 680);
+if (!process.argv.includes("--geometry-only")) {
+  await crop("ridge", -90, 1740);
+  await crop("bank", -1160, 680);
+  await makeBrush(out);
+}
 const { sin, cos, PI, abs, exp, hypot } = Math;
 const high = new Float32Array(map.nx * map.nz);
 const visible = new Float32Array(sheet.nx * sheet.nz).fill(-2000);
@@ -230,28 +234,30 @@ function mountain([id, base, ratio, lines], i) {
         0.31 * sin(4 * a + phase + v * 0.026);
       let ravine =
         sin(u + phase) +
-        0.46 * cos(2 * u - 0.018 * v) +
-        0.23 * sin(5 * u + 0.04 * v);
+        0.39 * cos(2 * u - 0.018 * v) +
+        0.103 * sin(5 * u + 0.04 * v);
       let ripple =
         0.5 * sin(21 * a + 0.078 * v + phase) +
         0.21 * cos(47 * a - 0.115 * v + phase) +
         0.1 * sin(63 * a + v * 0.23);
-      let pressure = ravine + 0.68 * ripple;
+      // Keep high-frequency fluting normal to the rock. Moving it sideways
+      // can invert the screen order of neighbouring samples near a ridge.
+      let pressure = ravine + 0.39 * ripple;
       const widening = 1 + smooth(0.63, 1.14, raw) * 0.11;
       let x =
         mid +
         rc * si * widening +
-        co * co * rc * 0.062 * pressure +
-        smooth(0.0, 0.2, raw) * (0.67 * ripple + 1.3 * sin(0.082 * v + phase));
+        co * co * rc * 0.018 * pressure +
+        smooth(0.0, 0.2, raw) * (0.081 * ripple + 1.3 * sin(0.082 * v + phase));
       const depthR =
         ratio *
         rc *
-        (1 + 0.117 * pressure + 0.05 * cos(4 * a + phase + v * 0.021));
+        (1 + 0.096 * pressure + 0.05 * cos(4 * a + phase + v * 0.021));
       let z =
         depth(base, 0) +
         lean +
         co * depthR +
-        0.055 * rc * pressure +
+        0.029 * rc * pressure +
         0.07 * r * sin(raw * 6 + phase);
       let y =
         height(v, z) +
@@ -274,11 +280,18 @@ function mountain([id, base, ratio, lines], i) {
           );
         y = mix(y, Math.min(y, waterLevel(z) - 2), cut);
       }
+      // Heights on the hidden face are measured relative to its foot.
+      const fraction = clamp(
+        1 - (y * C) / Math.max(1, h + 0.405 * r * 0.22),
+        0,
+        1,
+      );
+      const painted = mix(raw, fraction, 0.75);
       const panelV = mix(
         pattern[0][0] + 0.7,
         pattern.at(-1)[0],
         clamp(
-          0.85 * raw +
+          0.89 * painted +
             0.027 * ravine +
             0.018 * sin(4 * a + phase) * smooth(0, 0.1, raw),
           0,
@@ -291,10 +304,11 @@ function mountain([id, base, ratio, lines], i) {
         l2,
         r2,
         0.5 +
-          0.443 * sin(2 * a + 0.32 * sin(phase + raw * 3) + 0.068 * pressure),
+          0.409 *
+            sin(2 * a + phase + 0.22 * sin(phase + raw * 3) + 0.032 * pressure),
       );
       const slot = (j * (n + 1) + k) * 8;
-      mesh.set([x, y, z, panelU, panelV, pressure, raw, 1], slot);
+      mesh.set([x, y, z, panelU, panelV, pressure, painted, 1], slot);
     }
   }
   push(id, mesh, n, m, main ? 1 : 0);
@@ -326,8 +340,8 @@ function foothills() {
         const elev = h * (1 - u * u - v * v);
         if (elev < -15) continue;
         const t = bed[k],
-          f = Math.max(0, 17 - abs(t - elev));
-        bed[k] = Math.max(t, elev) + (f * f) / 68;
+          f = Math.max(0, 8 - abs(t - elev));
+        bed[k] = Math.max(t, elev) + (f * f) / 32;
       }
   }
   for (const [name, base, , sec] of profiles) {
@@ -336,9 +350,9 @@ function foothills() {
     deposit(
       (l + r) / 2,
       depth(base, 0),
-      s * 1.66,
-      s * 1.94,
-      Math.min(92, (base - sec[0][0]) * 0.32),
+      s * 1.51,
+      s * 1.84,
+      Math.min(65, (base - sec[0][0]) * 0.23),
     );
   }
   for (const patch of [

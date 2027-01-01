@@ -289,6 +289,7 @@ header button {
 }
 #sky { margin-right:clamp(14px,2.45vw,36px) }
 #sky[aria-pressed="true"] {color:var(--gold)}
+#valleyEntry { display:block; color:#7a452b; font-size:16px; padding:0 0 14px }
 #skyEntry { color:#78512f; font-size:16px; padding:0 0 14px }
 .overview #objectLink, .overview #guidance {display:none}
 #skyBand {

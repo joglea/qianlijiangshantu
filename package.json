@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "bake:valley": "node valley/bake.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "check": "node check.mjs"

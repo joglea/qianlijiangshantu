@@ -100,6 +100,7 @@ export default defineConfig({
     rollupOptions: {
       input: [
         "index.html",
+        "valley.html",
         "folio.html",
         "mountains.html",
         "review.html",

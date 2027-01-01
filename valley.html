@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#192b25" />
+    <title>云起千峰 · 千里江山图</title>
+    <link rel="icon" href="data:," />
+    <link
+      rel="preload"
+      href="./brush.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./valley/style.css" />
+  </head>
+  <body>
+    <canvas
+      id="valley"
+      tabindex="0"
+      aria-label="云起千峰三维山谷，拖动环绕，滚轮缩放，双击近看"
+    ></canvas>
+    <div id="ui">
+      <header>
+        <div class="brand">
+          <span class="seal">王<br />氏</span>
+          <h1>千里江山图</h1>
+          <span class="section">云起千峰</span>
+        </div>
+        <div class="tools">
+          <button id="compare" title="与高清原画正面叠合" data-icon="book">
+            原画对照
+          </button>
+          <button
+            id="help"
+            title="操作指南"
+            aria-label="操作指南"
+            data-icon="help"
+          ></button>
+          <button
+            id="full"
+            title="全屏"
+            aria-label="切换全屏"
+            data-icon="full"
+          ></button>
+          <button
+            id="hide"
+            title="隐藏界面 · H"
+            aria-label="隐藏界面"
+            data-icon="eye"
+          ></button>
+        </div>
+      </header>
+      <div id="compass">
+        <button
+          id="north"
+          title="回到当前山峰正面"
+          aria-label="回到当前山峰正面"
+        >
+          <svg viewBox="0 0 68 68">
+            <circle cx="34" cy="34" r="27" fill="none" stroke-width=".9" />
+            <circle
+              cx="34"
+              cy="34"
+              r="23"
+              fill="none"
+              stroke-width="3"
+              stroke-dasharray=".7 5.32"
+            />
+            <g id="needle">
+              <path d="M34 11l5 23h-10z" fill="#f2bd72" />
+              <path d="M34 54l-5-20h10z" fill="#ede5cbaa" />
+            </g>
+            <circle cx="34" cy="34" r="2" fill="#372c19" /></svg
+          ><span id="degree">正面</span>
+        </button>
+        <div class="zoom">
+          <button id="plus" data-icon="plus" aria-label="放大"></button
+          ><button id="minus" data-icon="minus" aria-label="缩小"></button>
+        </div>
+      </div>
+      <aside id="places" hidden>
+        <div class="caption">
+          近观山水<button
+            data-icon="cross"
+            id="closeList"
+            aria-label="关闭地标"
+          ></button>
+        </div>
+        <div id="destinations"></div>
+      </aside>
+      <div id="hint"></div>
+      <div id="pad" hidden>
+        <div>
+          <button data-key="w" aria-label="前进">↑</button
+          ><button data-key="a" aria-label="向左">←</button
+          ><button data-key="s" aria-label="后退">↓</button
+          ><button data-key="d" aria-label="向右">→</button>
+        </div>
+        <div>
+          <button data-key="e">升</button><button data-key="q">降</button>
+        </div>
+      </div>
+      <footer>
+        <div class="navigation">
+          <div class="seg">
+            <button id="orbit" data-icon="orbit">环绕</button
+            ><button id="fly" data-icon="fly">飞行</button>
+          </div>
+          <button id="goto" data-icon="peak">近观</button
+          ><button id="reset" title="返回首页机位 · R" data-icon="reset">
+            复位
+          </button>
+          <span id="where">云起千峰</span>
+        </div>
+        <div class="timeline">
+          <button id="play" data-icon="play" aria-label="播放"></button
+          ><button
+            id="rev"
+            data-icon="rev"
+            aria-label="倒放"
+            title="倒放"
+          ></button>
+          <output id="time">00:00</output>
+          <input
+            id="seek"
+            type="range"
+            min="0"
+            max="30"
+            value="0"
+            step="0.01"
+            aria-label="游览进度"
+          />
+          <span>00:30</span
+          ><button
+            id="flow"
+            title="水流与风动"
+            aria-label="水流与风动"
+            data-icon="water"
+          ></button>
+        </div>
+      </footer>
+    </div>
+    <button id="show" hidden data-icon="eye" aria-label="显示界面"></button>
+    <section id="proof" hidden>
+      <div id="crop"><img id="original" alt="原卷云起千峰局部" /></div>
+      <div id="divider"><i>↔</i></div>
+      <input
+        id="split"
+        aria-label="移动原画分隔线"
+        type="range"
+        min="0"
+        max="1000"
+        value="500"
+      />
+      <div class="tags"><span>原画</span><span>实体山谷</span></div>
+      <button id="exit" data-icon="cross">结束对照</button>
+    </section>
+    <dialog id="guide">
+      <div class="caption">
+        游览指南<button
+          id="cancel"
+          data-icon="cross"
+          aria-label="关闭"
+        ></button>
+      </div>
+      <p>拖动环绕，滚轮或双指缩放。双击山石可近看，按住 Shift 拖动可平移。</p>
+      <p>
+        飞行时拖动转向，W A S D 移动，Q E 降升。按住 Shift 加速，Z
+        慢行。手机使用方向键。
+      </p>
+      <p>空格播放或暂停，R 复位，H 隐藏界面。原画对照可拖动分隔线。</p>
+      <p class="note">
+        本段重建了云起千峰山谷，另设 M-0906
+        水畔小山近景。侧面、背面及隐蔽山谷依据正面山势与笔法推演。
+      </p>
+      <a href="./index.html">返回全卷 · 第四十一版 ↗</a>
+    </dialog>
+    <div id="loading" role="status">
+      <strong>云起千峰</strong><span id="message">正在展开山谷</span><i></i>
+    </div>
+    <script type="module" src="./valley/main.js"></script>
+  </body>
+</html>
