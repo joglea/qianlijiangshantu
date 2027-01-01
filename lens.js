@@ -17,8 +17,14 @@ const shoulder = (a, b, width) => {
 // Keep the survey pivot and navigation radius independent of this shift.
 export function lensExtension(s) {
   if (!s.scrollOrbit && !s.launch) return 0;
-  const u = Math.max(0, Math.min(1, (s.span - 145) / 410));
-  const offset = Math.min(10300, 16.65 * s.span) * u * u * (3 - 2 * u);
+  // At the authored span retain the chapter's exact field of view.
+  // Let the extra focal length fall off continuously during close study.
+  const lens = s.chapterLens;
+  const far = lens?.span ?? 555;
+  const near = Math.min(145, far * 0.35);
+  const u = Math.max(0, Math.min(1, (s.span - near) / (far - near)));
+  const offset =
+    Math.min(10300, (lens?.ratio ?? 16.65) * s.span) * u * u * (3 - 2 * u);
   if (s.scrollOrbit) return offset;
   // Interpolate inverse distance so perspective opens smoothly as
   // the user begins flying. The collision eye stays on the dolly.

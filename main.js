@@ -90,14 +90,30 @@ async function init() {
   }
   dimensions();
   addEventListener("resize", dimensions);
+  // Timeline shots and their interactive continuation share a physical
+  // dolly. Store the long-lens part separately, including the shorter
+  // lens at the bridge. This also keeps prefetch and drawing in sync.
+  function survey(time, cover = false) {
+    const s = shot(time, aspect, cover);
+    if (!cover) {
+      s.chapterLens = { span: s.span, ratio: s.radius / s.span - 2.35 };
+      s.radius = 2.35 * s.span;
+    }
+    s.scrollOrbit = true;
+    s.mist = $("mist").checked;
+    s.fineShore = $("fineShore").checked;
+    s.showEstimates = $("inkTrees").checked;
+    return s;
+  }
   function snap() {
-    const s = state.flat ? proof : nav || shot(state.time, aspect, state.cover);
+    const s = state.flat ? proof : nav || survey(state.time, state.cover);
     const pose = { ...s, target: s.target.clone() };
     // Switching controls alone must not move the optical centre.
     pose.flight = mode === "fly" && !state.flat && nav?.launch !== 1;
     // Opening the controls only changes the UI. Use the interactive
     // orbit pose, terrain clearance and lens even before the first drag.
-    pose.scrollOrbit = state.cover && !state.flat && !pose.flight;
+    pose.scrollOrbit =
+      !!(state.cover || s.chapterLens) && !state.flat && !pose.flight;
     const opening = pose.scrollOrbit && !nav;
     // Use the physical orbit axis for hover parallax as well. Capture
     // that same axis on pointer down, including an off-centre grab.
@@ -160,10 +176,6 @@ async function init() {
     pose.mist = nav || opening ? $("mist").checked : undefined;
     pose.fineShore = $("fineShore").checked;
     pose.showEstimates = $("inkTrees").checked;
-    if (!state.flat && !nav && !opening) {
-      pose.yaw += drift.x * 0.019;
-      pose.tilt += drift.y * 0.011;
-    }
     return pose;
   }
   function ui() {
@@ -658,6 +670,9 @@ async function init() {
       1,
       Math.min(span > 250 ? 1.42 : 3.45, (span > 250 ? 0.76 : 1.42) / aspect),
     );
+    // A catalogue entry supplies its own framing, independent of the scroll.
+    delete nav.chapterLens;
+    nav.scrollOrbit = false;
     Object.assign(nav, {
       target: new T.Vector3(x, y, z),
       span,
@@ -876,8 +891,7 @@ async function init() {
       }
       if (nav.launch !== 1) move(dx * speed, dy * speed, dz * speed);
     }
-    if (!state.cover || !active.size)
-      drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
+    if (!active.size) drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
   }
   // Downloaded buffers can still be one sort behind what Spark is
   // drawing. Check the active accumulator, not the scene graph alone.
@@ -913,17 +927,11 @@ async function init() {
         n = idx(old) + sign;
       if (n >= 0 && n < 6 && preload !== n) {
         preload = n;
-        const goal = shot(sign > 0 ? n * 5 : n * 5 + 4.999, aspect);
-        goal.showEstimates = $("inkTrees").checked;
-        atlas.prepare(atlas.plan(goal, aspect, false, false)).catch(fail);
+        const goal = survey(sign > 0 ? n * 5 : n * 5 + 4.999);
+        atlas.prepare(atlas.plan(goal, aspect, true, false)).catch(fail);
       }
       if (idx(old) !== idx(next)) {
-        const plan = atlas.plan(
-          { ...shot(next, aspect), showEstimates: $("inkTrees").checked },
-          aspect,
-          false,
-          false,
-        );
+        const plan = atlas.plan(survey(next), aspect, true, false);
         if ([...plan.keys()].some((k) => !atlas.live.has(k))) {
           const revision = seekVersion;
           holding = true;
@@ -944,7 +952,7 @@ async function init() {
     shotNow = s;
     const plan = atlas.plan(s, aspect, !!nav || s.scrollOrbit, state.flat);
     atlas.sync(plan, s.flight, !s.flight || s.inspectTerrain || s.inspectPeaks);
-    atlas.trackOrbit(s, aspect);
+    if (!state.dir) atlas.trackOrbit(s, aspect);
     const currentEye = s.flight ? eyeAt(s) : null;
     velocity.set(0, 0, 0);
     if (currentEye && previousEye && dt > 0) {
@@ -1019,7 +1027,7 @@ async function init() {
       return;
     }
     if (state.flat) state.flowTime = 0;
-    else if (!nav && !s.scrollOrbit) state.flowTime = state.time;
+    else if (!nav && !state.cover) state.flowTime = state.time;
     else if (state.moving && !document.hidden && !panel.open && ready)
       state.flowTime = (state.flowTime + dt) % 30;
     if ((nav || s.scrollOrbit) && state.waterSample !== undefined)
@@ -1239,15 +1247,18 @@ async function init() {
     }
   }
   await enter(params);
-  if ((nav || state.cover) && !state.flat) {
+  if (!state.flat) {
     await terrainReady;
     state.meeting = atlas.meeting;
   }
   const s = snap();
   async function initialPlan() {
-    if ((s.scrollOrbit && !nav) || (s.mountain && !s.flight && !state.flat))
+    if (
+      (state.cover && s.scrollOrbit && !nav) ||
+      (s.mountain && !s.flight && !state.flat)
+    )
       return atlas.warmCover(s, aspect);
-    const plan = atlas.plan(s, aspect, !!nav, state.flat);
+    const plan = atlas.plan(s, aspect, !!nav || s.scrollOrbit, state.flat);
     await atlas.prepare(plan);
     return plan;
   }

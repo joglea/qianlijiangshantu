@@ -2,7 +2,7 @@ precision highp float;
 varying vec2 tex;
 uniform sampler2D sceneInk;
 uniform vec2 pixel;
-uniform float grade,landscape,fade,clockS,study;
+uniform float grade,landscape,mineralMix,fade,clockS,study;
 float noise(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -52,7 +52,7 @@ void main(){
  vec3 silk=mix(vec3(.735,.583,.351),vec3(.431,.409,.267),top);
  silk+=.092*(clouds-.5)+.013*(smoothNoise(uv*vec2(163.,4.))-.5);
  mist=mix(mist,silk,landscape);
- vec3 color=mix(c,mineral(c),grade*(1.-.72*landscape));
+ vec3 color=mix(c,mineral(c),grade*mineralMix);
  color=mix(mist,color,smoothstep(.0,.98,a.a));
  color=mix(color,color*vec3(.65,.73,.75),grade*.46*(1.-smoothstep(0.,.46,uv.y)));
  color+=grade*(.034*weave+.004*sin(gl_FragCoord.y*2.8)+.004*sin(gl_FragCoord.x*2.1));

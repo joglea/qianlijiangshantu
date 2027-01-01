@@ -60,6 +60,7 @@ export function makeRenderer(canvas) {
     grade: { value: 1 },
     study: { value: 0 },
     landscape: { value: 0 },
+    mineralMix: { value: 1 },
     fade: { value: 0 },
     clockS: { value: 0 },
   };
@@ -655,6 +656,9 @@ export function makeRenderer(canvas) {
       !s.canonical &&
       s.mist !== undefined;
     u.landscape.value = terrain ? blend : 0;
+    // Retain the authored colour of the opening and of each chapter.
+    // Taking control of the camera must not select a different grade.
+    u.mineralMix.value = s.chapterLens ? 1 : 1 - 0.72 * u.landscape.value;
     mat.uniforms.away.value = terrain ? 1 : 0;
     mat.uniforms.infer16.value = state.tone !== "old";
     mat.uniforms.infer17.value =
