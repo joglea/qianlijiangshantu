@@ -81,7 +81,7 @@ async function init() {
     shotNow,
     ready = false,
     seekVersion = 0,
-    preload = "",
+    preload = null,
     holding = false;
   function dimensions() {
     aspect = innerWidth / innerHeight;
@@ -248,11 +248,14 @@ async function init() {
   }
   function stop() {
     state.dir = 0;
+    preload = null;
     auto = false;
   }
   let landing;
   function travel(t, dir = 0, cover = false) {
-    landing = null;
+    // A seek can cross the entire painting. Keep the previous buffer
+    // until the new rock and registered colour are in the sorted draw.
+    landing = { survey: true, deadline: performance.now() + 1800 };
     stop();
     state.time = clamp(t, 0, 30);
     state.cover = cover;
@@ -261,7 +264,6 @@ async function init() {
     mode = "story";
     nav = null;
     proof = null;
-    preload = "";
     holding = false;
     seekVersion++;
     drift.set(0, 0);
@@ -924,14 +926,19 @@ async function init() {
     tickNav(dt);
     const old = state.time,
       idx = (t) => Math.min(5, Math.floor(t / 5));
-    if (state.dir && !holding && !document.hidden && dt > 0) {
+    if (
+      state.dir &&
+      !landing?.survey &&
+      !holding &&
+      !document.hidden &&
+      dt > 0
+    ) {
       const next = clamp(old + dt * state.dir, 0, 30);
       const sign = state.dir,
         n = idx(old) + sign;
-      if (n >= 0 && n < 6 && preload !== n) {
-        preload = n;
+      if (n >= 0 && n < 6 && preload?.index !== n) {
         const goal = survey(sign > 0 ? n * 5 : n * 5 + 4.999);
-        atlas.prepare(atlas.plan(goal, aspect, true, false)).catch(fail);
+        preload = { index: n, plan: atlas.plan(goal, aspect, true, false) };
       }
       if (idx(old) !== idx(next)) {
         const plan = atlas.plan(survey(next), aspect, true, false);
@@ -948,6 +955,10 @@ async function init() {
       }
       if (!holding) state.time = next;
       if (state.time >= 30 || state.time <= 0) stop();
+      if (idx(old) !== idx(state.time)) {
+        preload = null;
+        landing = { survey: true, deadline: now + 1800 };
+      }
       if (idx(old) !== idx(state.time) || !state.dir) ui();
       else updateClock();
     }
@@ -956,6 +967,15 @@ async function init() {
     const plan = atlas.plan(s, aspect, !!nav || s.scrollOrbit, state.flat);
     atlas.sync(plan, s.flight, !s.flight || s.inspectTerrain || s.inspectPeaks);
     if (!state.dir) atlas.trackOrbit(s, aspect);
+    // A full next chapter can occupy dozens of fetch slots. Let the
+    // visible frame schedule first and leave capacity for new arrivals.
+    else if (preload && !atlas.missing && !holding) {
+      for (const [key, origin] of preload.plan) {
+        if (atlas.queue.size >= 4) break;
+        if (atlas.live.has(key) || atlas.queue.has(key)) continue;
+        atlas.fetch(key, origin).catch(fail);
+      }
+    }
     const currentEye = s.flight ? eyeAt(s) : null;
     velocity.set(0, 0, 0);
     if (currentEye && previousEye && dt > 0) {
@@ -988,15 +1008,17 @@ async function init() {
     );
     if (landing) {
       const waiting =
-        nav &&
         !s.objectId &&
         !state.flat &&
         !travelInput &&
         now < landing.deadline &&
-        nav.target.equals(landing.target) &&
-        nav.span === landing.span &&
-        nav.yaw === landing.yaw &&
-        nav.tilt === landing.tilt;
+        (landing.survey
+          ? !nav
+          : nav &&
+            nav.target.equals(landing.target) &&
+            nav.span === landing.span &&
+            nav.yaw === landing.yaw &&
+            nav.tilt === landing.tilt);
       if (waiting) {
         const required = [...plan.keys()].filter((k) =>
           /^(near|shore|rock|peak)/.test(k),
