@@ -1,8 +1,14 @@
-# 千里江山图 · 入画　第三十五版
+# 千里江山图 · 入画
+
+## 云起千峰 · 第四十三版
+
+先看 [实体山谷](valley.html)，支持自由环绕、缩放、飞行、原画对照和 30 秒路线正放与倒放。首批覆盖开卷山谷与 M-0906 近景。全卷继续从 [第四十一版](index.html) 进入。两者通过「近观山水」与「游览指南」互相切换。
+
+独立版使用 `npm run build:valley` 生成到 `dist-valley/`，部署时把目录内的全部内容放在同一个静态站点。资源准备、坐标、复测和已知差异见 [山谷验收记录](checks/v43/README.md)。
 
 ## 运行网页
 
-Git 仓库包含网页、着色器、索引、生成程序与测试源码。模型数据、原卷、历史包与验收截图随本地交付物保存。使用完整工程包时，直接在含 package.json 和 public 的目录执行下列命令。仅从 Git 克隆时，先从同版本工程包复制整个 `public/`，其中包括 `atlas/`、`relief/`、`register/`、字体、授权说明和附属页面。只有静态网页包时，可将包内除 `assets/`、`index.html`、`folio.html`、`mountains.html`、`forms.html`、`review.html` 外的内容按原目录放进 `public/`。缺少资源会使模型加载失败。
+Git 仓库包含网页、着色器、索引、生成程序与测试源码。模型数据、原卷、历史包与验收截图随本地交付物保存。使用完整工程包时，直接在含 package.json 和 public 的目录执行下列命令。仅从 Git 克隆时，先从同版本工程包复制整个 `public/`，其中包括 `atlas/`、`relief/`、`register/`、字体、授权说明和附属页面。只有静态网页包时，可将包内除 `assets/`、`index.html`、`valley.html`、`folio.html`、`mountains.html`、`forms.html`、`review.html` 外的内容按原目录放进 `public/`。缺少资源会使模型加载失败。
 
 ```sh
 npm install
