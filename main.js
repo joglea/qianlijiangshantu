@@ -886,10 +886,13 @@ async function init() {
       // Stay on the camera-local order after a drag or wheel gesture.
       // Sustained travel returns to Spark's pipelined, full-scene order.
       if (travelInput) nav.inspectTerrain = false;
-      if (nav.launch && (travelInput || nav.inspectTerrain || nav.launch < 1)) {
+      // Pure ascent or descent must not pull the long-lens eye down
+      // to the close dolly. Keep the survey lens until horizontal
+      // travel or a look/zoom gesture actually enters the valley.
+      if (nav.launch && (dx || dz || nav.inspectTerrain || nav.launch < 1)) {
         nav.launch = Math.max(0, nav.launch - dt / 0.85);
       }
-      if (nav.launch !== 1) move(dx * speed, dy * speed, dz * speed);
+      if (nav.launch !== 1 || dy) move(dx * speed, dy * speed, dz * speed);
     }
     if (!active.size) drift.lerp(pointer, 1 - Math.exp(-dt * 3.4));
   }
