@@ -5,7 +5,7 @@ import paint from "./paint.frag?raw";
 import terrain from "./terrain.vert?raw";
 
 // Remove the painted silhouettes of separately modelled objects from the
-// registered face. The fall has two extra bands of fine foliage between
+// registered face. The fall has extra bands of fine foliage between
 // the catalogued trees. Keep the original comparison image untouched.
 function occlusionMask(items) {
   const { nx, nz, left } = sheet;
@@ -37,6 +37,8 @@ function occlusionMask(items) {
   }
   dab(890, 465, 30, 43, 0.98);
   dab(920, 481, 27, 39, 0.98);
+  dab(905, 521, 23, 30, 1);
+  dab(628, 537, 20, 19, 0.93);
   const texture = new T.DataTexture(pixels, nx, nz, T.RedFormat);
   texture.magFilter = texture.minFilter = T.LinearFilter;
   texture.needsUpdate = true;

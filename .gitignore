@@ -1,6 +1,7 @@
 # Web builds and local dependencies
 node_modules/
 dist/
+dist-valley/
 *.log
 .env
 .env.*

@@ -6,6 +6,7 @@
     "dev": "vite",
     "bake:valley": "node valley/bake.mjs",
     "build": "vite build",
+    "build:valley": "node valley/release.mjs",
     "preview": "vite preview",
     "check": "node check.mjs"
   },

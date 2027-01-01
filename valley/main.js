@@ -12,6 +12,7 @@ import {
   waterLevel,
   channelWidth,
   stream,
+  row,
 } from "./survey.js";
 
 const $ = (id) => document.getElementById(id),
@@ -590,6 +591,30 @@ async function start() {
     requestAnimationFrame(frame);
   };
   if (params.has("review")) {
+    // Review the same world point through a camera turn. Only enabled by ?review.
+    window.probe = (x, y) => {
+      const point = surfacePoint(x * innerWidth, y * innerHeight);
+      if (!point) return null;
+      return {
+        point: point.toArray(),
+        sheet: [point.x, row(point.y, point.z)],
+      };
+    };
+    window.observe = (point) => {
+      const q = new T.Vector3(...point).project(view.camera);
+      const gl = view.r.getContext();
+      const w = gl.drawingBufferWidth,
+        h = gl.drawingBufferHeight;
+      const x = Math.round((q.x + 1) * w * 0.5),
+        y = Math.round((q.y + 1) * h * 0.5);
+      if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) return null;
+      const pixels = new Uint8Array(9 * 9 * 4);
+      gl.readPixels(x - 4, y - 4, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const rgb = [0, 0, 0];
+      for (let i = 0; i < pixels.length; i += 4)
+        for (let j = 0; j < 3; j++) rgb[j] += pixels[i + j] / 81;
+      return { x, y, rgb };
+    };
     window.frame = (yaw, tilt, span) => {
       s = opening();
       s.yaw = yaw * rad;
