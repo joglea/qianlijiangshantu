@@ -151,6 +151,7 @@ export async function buildTerrain(scene, r) {
     obj.name = id;
     obj.userData.crest = [x, y, z];
     obj.userData.box = box;
+    obj.userData.owner = part.owner;
     if (main) peaks.set(id, obj);
     terrain.push(obj);
     mats.set(id, mat);
@@ -192,10 +193,13 @@ export async function buildTerrain(scene, r) {
     only = key;
     const peak = peaks.get(key);
     if (peak && cached !== key) {
-      floor = isolatedGround(peak);
+      const top = isolatedGround(peak),
+        foot = isolatedGround(terrain.find((o) => o.userData.owner === key));
+      floor = (x, z) => Math.max(top(x, z), foot(x, z));
       cached = key;
     }
-    for (const m of scene.children) m.visible = !peak || m === peak;
+    for (const m of scene.children)
+      m.visible = !peak || m === peak || m.userData.owner === key;
   }
   return {
     terrain,

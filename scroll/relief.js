@@ -291,6 +291,30 @@ export function loft(spec, seed, boats) {
       info[h + 2] = front ? 1 : 1 - smooth(0, 0.28, t);
     }
   }
+  // Return both disappearing shoulders to the plan of the main ridge.
+  // Without this correction a high datum collapses at either end of the
+  // outline and leaves two needle-like toes in a reverse view.
+  if (main) {
+    const crownZ = p[3 * peak + 2],
+      crownY = p[3 * peak + 1],
+      uk = (peak % stride) / n;
+    const capRadius = Math.max(22, Math.min(0.42 * width, 0.36 * crownY));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n,
+        edge = Math.min(u, 1 - u);
+      const ret =
+        (1 - smooth(0.015, 0.285, edge)) * smooth(0.0, 0.112, abs(u - uk));
+      for (let j = 0; j <= bottom; j++) {
+        const slot = 3 * (j * stride + i);
+        const t = (j - m - 1) / m;
+        const old = p[slot + 2];
+        const limit =
+          crownZ - capRadius * (0.21 + 1.32 * smooth(0, 0.26, edge));
+        const lower = limit + Math.max(0, capRadius * 0.19 * t);
+        p[slot + 2] = mix(old, max(old, lower), ret);
+      }
+    }
+  }
   let cursor = 0;
   const tri = (a, b, c) => {
     indices[cursor++] = a;
@@ -408,6 +432,7 @@ function skirt(part, i, boats) {
     }
   return {
     id: "坡麓" + i,
+    owner: part.id,
     main: false,
     n,
     m,

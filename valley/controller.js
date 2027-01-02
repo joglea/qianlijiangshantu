@@ -97,13 +97,39 @@ export async function start({ buildTerrain, populate, route, scroll }) {
       const { min: lo, max: hi } = geometry.boundingBox;
       const cx = (lo.x + hi.x) * 0.5,
         cz = (lo.z + hi.z) * 0.5;
-      const reach = Math.max(hi.z - lo.z, hi.x - lo.x);
-      const span = Math.max(
-        1.83 * hi.y,
-        0.87 * reach + 1.02 * hi.y,
-        (1.39 * reach * innerHeight) / innerWidth,
-        65,
+      const cy = hi.y * 0.37;
+      // Bound the projected extent through a full rotation, including this
+      // peak's own apron. Use the same distance law as the interactive lens.
+      const slopes = terrain.filter(
+        (o) => o.name === peakId || o.userData.owner === peakId,
       );
+      let vertical = 0,
+        radius = 0,
+        depth = 0;
+      for (const o of slopes) {
+        const p = o.geometry.attributes.position.array;
+        for (let i = 0; i < p.length; i += 3) {
+          if (p[i + 1] < -2) continue;
+          const arm = Math.hypot(p[i] - cx, p[i + 2] - cz);
+          radius = Math.max(radius, arm);
+          vertical = Math.max(
+            vertical,
+            Math.abs(p[i + 1] - cy) * 0.90631 + 0.42262 * arm,
+          );
+          depth = Math.max(depth, 0.90631 * arm + 0.42262 * (p[i + 1] - cy));
+        }
+      }
+      const goal =
+        2.08 * Math.max(vertical, (radius * innerHeight) / innerWidth);
+      let loSpan = goal,
+        hiSpan = goal + depth + 100;
+      for (let i = 0; i < 14; i++) {
+        const span = (loSpan + hiSpan) / 2;
+        const d = orbitDistance({ span });
+        if (span * (1 - depth / d) < goal) loSpan = span;
+        else hiSpan = span;
+      }
+      const span = Math.max(65, hiSpan);
       s = pose(cx, hi.y * 0.37, cz, s.yaw / rad, 25, span);
       flight = false;
       keys.clear();
@@ -125,7 +151,7 @@ export async function start({ buildTerrain, populate, route, scroll }) {
     );
     const hit = ray
       .intersectObjects(
-        land.only ? [land.peaks.get(land.only)] : terrain,
+        land.only ? terrain.filter((m) => m.visible) : terrain,
         false,
       )
       .find((q) => q.point.y > 0.1);
@@ -166,35 +192,40 @@ export async function start({ buildTerrain, populate, route, scroll }) {
       u * look.y -
       ceiling(target.x + u * look.x, target.z + u * look.z);
     // In a solid mountain the pivot is often deep inside the body. A camera
-      // barely above the surface compresses a nominal 8-unit view into a
-      // microscopic strip. Keep the last part of the view ray clear.
-      if(full && d<1550 && !p.fixedLens && !p.dolly){
-        const ratio=.53;
-        let start=0;
-        // Find the exit from the target's own slope before considering a
-        // foreground wall. Refine the crossing to avoid two-unit steps.
-        if(available(0)<0){
-          while(start<1100&&available(start)<0)start+=2;
-          let lo=Math.max(0,start-2),hi=start;
-          for(let i=0;i<10;i++){
-            const middle=.5*(lo+hi);
-            if(available(middle)<0)lo=middle;else hi=middle;
-          }
-          end=Math.max(d,hi/ratio);
+    // barely above the surface compresses a nominal 8-unit view into a
+    // microscopic strip. Keep the last part of the view ray clear.
+    if (full && d < 1550 && !p.fixedLens && !p.dolly) {
+      const ratio = 0.53;
+      let start = 0;
+      // Find the exit from the target's own slope before considering a
+      // foreground wall. Refine the crossing to avoid two-unit steps.
+      if (available(0) < 0) {
+        while (start < 1100 && available(start) < 0) start += 2;
+        let lo = Math.max(0, start - 2),
+          hi = start;
+        for (let i = 0; i < 10; i++) {
+          const middle = 0.5 * (lo + hi);
+          if (available(middle) < 0) lo = middle;
+          else hi = middle;
         }
-        // A second ridge may be in front of the selected one.
-        for(let j=0;j<4&&end<1550;j++){
-          let last=0;
-          for(let n=0;n<=12;n++){
-            const u=end*(1-n*.038);
-            if(available(u)<0){last=u;break}
-          }
-          if(!last)break;
-          while(last<1550&&available(last)<0)last+=1;
-          end=Math.max(end,last/ratio);
-        }
+        end = Math.max(d, hi / ratio);
       }
-      while (end < 1550 && available(end) < 0) end += 2;
+      // A second ridge may be in front of the selected one.
+      for (let j = 0; j < 4 && end < 1550; j++) {
+        let last = 0;
+        for (let n = 0; n <= 12; n++) {
+          const u = end * (1 - n * 0.038);
+          if (available(u) < 0) {
+            last = u;
+            break;
+          }
+        }
+        if (!last) break;
+        while (last < 1550 && available(last) < 0) last += 1;
+        end = Math.max(end, last / ratio);
+      }
+    }
+    while (end < 1550 && available(end) < 0) end += 2;
     p.clearance = end;
   }
   function tell(text) {
