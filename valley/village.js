@@ -197,7 +197,7 @@ export class Brush {
     return body;
   }
 }
-export function house(b, p, w, storeys, rng, detailed=false) {
+export function house(b, p, w, storeys, rng, detailed = false) {
   const h = w * 0.302,
     d = w * 0.56,
     ridge = w * 0.285,
@@ -300,21 +300,48 @@ export function house(b, p, w, storeys, rng, detailed=false) {
             4,
           );
         }
-        if(detailed){
-         // Overlapping hip tiles, individual eave ends and beam brackets.
-         for(let j=1;j<=8;j++){
-           const v=j/8;
-           b.beam(roof(a,v),roof(q,v),.00285*w,tone(roofInk,.62),.003*w,4);
-         }
-         const end=roof((a+q)/2,1);
-         b.beam(end,shift(end,0,-.004*w,.012*w*side),.012*w,tone(tile,1.24),.012*w,8);
-         if(i%4===0&&Math.abs(a)<.78){
-           const p=panel(u*a,h*.86,l);
-           b.beam(p,shift(p,0,h*.153,w*.098*side),.013*w,wood,.018*w,6);
-           b.box(shift(p,0,h*.09,.071*w*side),.05*w,.015*w,.095*w,lit);
-         }
-       }
-       b.beam(roof(a, 1), roof(q, 1), w * 0.015, wood);
+        if (detailed) {
+          // Overlapping hip tiles, individual eave ends and beam brackets.
+          for (let j = 1; j <= 8; j++) {
+            const v = j / 8;
+            b.beam(
+              roof(a, v),
+              roof(q, v),
+              0.00285 * w,
+              tone(roofInk, 0.62),
+              0.003 * w,
+              4,
+            );
+          }
+          const end = roof((a + q) / 2, 1);
+          b.beam(
+            end,
+            shift(end, 0, -0.004 * w, 0.012 * w * side),
+            0.012 * w,
+            tone(tile, 1.24),
+            0.012 * w,
+            8,
+          );
+          if (i % 4 === 0 && Math.abs(a) < 0.78) {
+            const p = panel(u * a, h * 0.86, l);
+            b.beam(
+              p,
+              shift(p, 0, h * 0.153, w * 0.098 * side),
+              0.013 * w,
+              wood,
+              0.018 * w,
+              6,
+            );
+            b.box(
+              shift(p, 0, h * 0.09, 0.071 * w * side),
+              0.05 * w,
+              0.015 * w,
+              0.095 * w,
+              lit,
+            );
+          }
+        }
+        b.beam(roof(a, 1), roof(q, 1), w * 0.015, wood);
         b.beam(roof(a, 0), roof(q, 0), w * 0.019, tile);
       }
       for (let a of [-1, 1])
@@ -460,7 +487,7 @@ export function tree(b, p, h, rng) {
 }
 // Crags form the abutments and cataract shoulders. Continuous rings are
 // closed at both ends, and carry the same pigment channels as the mountains.
-export function outcrops(scene, material, full=false) {
+export function outcrops(scene, material, full = false) {
   const points = [],
     index = [],
     info = [],
@@ -468,8 +495,8 @@ export function outcrops(scene, material, full=false) {
   const rng = random(5522);
   function crag(x, y, z, rx, h, rz, lean = 0, skew = 0) {
     const start = points.length / 3,
-      n = full?15:24,
-      m = full?17:24,
+      n = full ? 15 : 24,
+      m = full ? 17 : 24,
       seed = rng() * tau;
     for (let j = 0; j <= m; j++) {
       const t = j / m,
@@ -490,7 +517,7 @@ export function outcrops(scene, material, full=false) {
               0.095 * smooth(0.8, 1, t) * (1 + sin(a + seed) + 0.52 * groove)) +
           0.018 * (rng() - 0.5);
         points.push(x + u * rx + lean * t, y + h * Y, z + v * rz + skew * t);
-        info.push(groove, 0.85 - 0.48 * t, full?0:1);
+        info.push(groove, 0.85 - 0.48 * t, full ? 0 : 1);
         panel.push(
           1017 + seed * 6 + 22 * (u + 0.5 * v),
           144 + seed * 9 + 52 * (1 - t) + 11 * v,
@@ -509,7 +536,10 @@ export function outcrops(scene, material, full=false) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
     g.setAttribute("info", new T.Float32BufferAttribute(info, 3));
-    g.setAttribute(full?"verso":"panel", new T.Float32BufferAttribute(panel, 2));
+    g.setAttribute(
+      full ? "verso" : "panel",
+      new T.Float32BufferAttribute(panel, 2),
+    );
     g.setIndex(index);
     g.computeVertexNormals();
     const mesh = new T.Mesh(g, material);

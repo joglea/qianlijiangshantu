@@ -55,6 +55,14 @@
           ></button>
         </div>
       </header>
+      <button
+        id="solo"
+        hidden
+        aria-pressed="false"
+        title="单独查看这座山的四周"
+      >
+        独峰
+      </button>
       <div id="compass">
         <button
           id="north"
@@ -91,9 +99,37 @@
             aria-label="关闭地标"
           ></button>
         </div>
-        <div id="atlasTools"><input type="search" id="find" placeholder="输入峰名或编号，如 0801" aria-label="查找山峰或地标"><div id="kinds"><button data-group="sights">胜景</button><button data-group="panels">十二段</button><button data-group="peaks">百廿八峰</button></div></div><div id="destinations"></div>
+        <div id="atlasTools">
+          <input
+            type="search"
+            id="find"
+            placeholder="输入峰名或编号，如 0801"
+            aria-label="查找山峰或地标"
+          />
+          <div id="kinds">
+            <button data-group="sights">胜景</button
+            ><button data-group="panels">十二段</button
+            ><button data-group="peaks">百廿八峰</button>
+          </div>
+        </div>
+        <div id="destinations"></div>
       </aside>
-      <nav id="journey" aria-label="全卷位置"><button id="backPart" title="向左移卷" aria-label="向左移卷">‹</button><div id="ribbon"><div id="ribbonInk"></div><i id="eyeBox"></i><input type="range" min="0" max="10000" id="panScroll" aria-label="沿全卷移动"></div><button id="nextPart" title="向右移卷" aria-label="向右移卷">›</button></nav><div id="hint"></div>
+      <nav id="journey" aria-label="全卷位置">
+        <button id="backPart" title="向左移卷" aria-label="向左移卷">‹</button>
+        <div id="ribbon">
+          <div id="ribbonInk"></div>
+          <i id="eyeBox"></i
+          ><input
+            type="range"
+            min="0"
+            max="10000"
+            id="panScroll"
+            aria-label="沿全卷移动"
+          />
+        </div>
+        <button id="nextPart" title="向右移卷" aria-label="向右移卷">›</button>
+      </nav>
+      <div id="hint"></div>
       <div id="pad" hidden>
         <div>
           <button data-key="w" aria-label="前进">↑</button
@@ -175,10 +211,16 @@
       </p>
       <p>空格播放或暂停，R 复位，H 隐藏界面。原画对照可拖动分隔线。</p>
       <p class="note">
-        重建范围覆盖全卷 128 处山峰。侧面、背面及隐蔽山谷依据正面山势与笔法推演。
+        重建范围覆盖全卷 128
+        处山峰。侧面、背面及隐蔽山谷依据正面山势与笔法推演。
       </p>
-      <p>拖动上方长卷可以平移浏览。点「寻山」按段浏览或查找编号。原画对照会转到当前位置的正面。</p>
-      <a href="./valley.html">山谷样片 · 第四十三版 ↗</a><br><a href="./index.html">高斯全卷 · 第四十一版 ↗</a>
+      <p>
+        拖动上方长卷可以平移浏览。点「寻山」按段浏览或查找编号。选定一座山后，点「独峰」可单独环看，再点「回山群」返回原位。原画对照会转到当前位置的正面。
+      </p>
+      <a href="./valley.html">山谷样片 · 第四十三版 ↗</a><br /><a
+        href="./index.html"
+        >高斯全卷 · 第四十一版 ↗</a
+      >
     </dialog>
     <div id="loading" role="status">
       <strong>千里江山图</strong><span id="message">正在展开全卷</span><i></i>

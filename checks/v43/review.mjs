@@ -4,7 +4,8 @@ import fs from "node:fs";
 import sharp from "sharp";
 const [url = "http://127.0.0.1:4188/valley.html", name = "release"] =
   process.argv.slice(2);
-const dir = "checks/v43/" + name + "/";
+const full = process.argv.includes("--full");
+const dir = (full ? "checks/v44/" : "checks/v43/") + name + "/";
 fs.mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({
   channel: "chromium",
@@ -14,6 +15,7 @@ const browser = await chromium.launch({
     "--disable-renderer-backgrounding",
   ],
 });
+import { checkScroll } from "../v44/scroll.mjs";
 const errors = [],
   shots = [],
   log = [];
@@ -45,7 +47,7 @@ try {
     const state = async () => {
       let s = await p.evaluate(() => review());
       assert.deepEqual(s.size, size);
-      assert.equal(s.peaks, 18);
+      assert.equal(s.peaks, full ? 128 : 18);
       assert(s.eye.every(Number.isFinite));
       log.push(s);
       return s;
@@ -84,6 +86,7 @@ try {
     };
     const select = async (key) => {
       await click("goto");
+      if (full) await p.locator("#find").fill(key);
       await p.locator('[data-id="' + key + '"]')[mobile ? "tap" : "click"]();
       await frame();
     };
@@ -129,6 +132,8 @@ try {
     await capture("home", true);
     await click("flow");
     assert(!(await state()).motion);
+    if (full)
+      await checkScroll(p, { capture, click, state, select, frame, dir });
     const image = () =>
       p.evaluate(() => document.querySelector("canvas").toDataURL());
     const base = await image();
@@ -139,7 +144,18 @@ try {
     await capture("source", true);
     await click("exit");
     await frame();
-    assert(base === (await image()), "compare changed view");
+    const restored = await image();
+    if (base !== restored) {
+      for (const [id, data] of [
+        ["before", base],
+        ["after", restored],
+      ])
+        fs.writeFileSync(
+          dir + id + ".png",
+          Buffer.from(data.split(",")[1], "base64"),
+        );
+    }
+    assert(base === restored, "compare changed view");
     await click("hide");
     await click("show");
     await click("help");
@@ -178,7 +194,8 @@ try {
       await capture(key);
     }
     const trial = await image();
-    const tick = -(Math.log(106 / 8.55) / 10) / 0.00166;
+    const initialSpan = (await state()).span;
+    const tick = -(Math.log(initialSpan / 8.55) / 10) / 0.00166;
     for (let i = 1; i <= 10; i++) {
       await p.mouse.wheel(0, tick);
       await capture("zoom" + i);
@@ -192,7 +209,7 @@ try {
       await p.mouse.wheel(0, -tick);
       await frame();
     }
-    assert(Math.abs((await state()).span - 106) < 0.01);
+    assert(Math.abs((await state()).span - initialSpan) < 0.01);
     assert(trial === (await image()), "zoom roundtrip mismatch");
     await click("fly");
     await p.waitForTimeout(1000);

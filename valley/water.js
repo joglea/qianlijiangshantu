@@ -64,7 +64,7 @@ void main(){
  gl_FragColor=vec4(c,.25);
  #endif
 }`;
-export function waterways(scene,includeLake=true) {
+export function waterways(scene, includeLake = true) {
   const clock = { value: 0 };
   const riverMaterial = (cascade) =>
     new T.ShaderMaterial({
@@ -79,7 +79,7 @@ export function waterways(scene,includeLake=true) {
     riverMaterial(false),
   );
   ocean.rotation.x = -Math.PI / 2;
-  if(includeLake)scene.add(ocean);
+  if (includeLake) scene.add(ocean);
   const n = 38,
     m = 678;
   const ribbon = new T.PlaneGeometry(1, 1, n, m),

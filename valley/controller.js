@@ -2,7 +2,6 @@ import * as T from "three";
 import { icon } from "./icons.js";
 import { opening, createView, orbitDistance, flyLens } from "./view.js";
 
-
 import { waterways } from "./water.js";
 import {
   S,
@@ -38,24 +37,29 @@ const fmt = (v) => "00:" + String(Math.min(30, Math.floor(v))).padStart(2, "0");
 const keys = new Set(),
   touch = new Map();
 
-export async function start({buildTerrain,populate,route,scroll}) {
-  const view = createView(canvas,!!scroll);
+export async function start({ buildTerrain, populate, route, scroll }) {
+  const view = createView(canvas, !!scroll);
   const land = await buildTerrain(view.scene, view.r);
   $("message").textContent = "正在安放楼阁与林木";
   await new Promise(requestAnimationFrame);
   const hamlet = populate(view.scene, land),
-    water = waterways(view.scene,!scroll);
+    water = waterways(view.scene, !scroll);
   const spot = (id, dy, ...other) => {
     let [x, y, z] = hamlet.spots[id];
     return pose(x, y + dy, z, ...other);
   };
-  const {destinations,stops,stamps}=route(land,hamlet,{pose,opening,spot});
-  const full=!!scroll;
-  const lo=scroll?.left??-1080,hi=scroll?.right??1900;
-  function visit(key){
-    const mark=destinations.find(d=>d[1]===key);
-    if(!mark)return false;
-    select(mark[2],mark[0]);
+  const { destinations, stops, stamps } = route(land, hamlet, {
+    pose,
+    opening,
+    spot,
+  });
+  const full = !!scroll;
+  const lo = scroll?.left ?? -1080,
+    hi = scroll?.right ?? 1900;
+  function visit(key) {
+    const mark = destinations.find((d) => d[1] === key);
+    if (!mark) return false;
+    select(mark[2], mark[0]);
     return true;
   }
   let s = opening(),
@@ -78,9 +82,41 @@ export async function start({buildTerrain,populate,route,scroll}) {
   let lastTap = null,
     hintUntil = performance.now() + 5600;
   const ray = new T.Raycaster();
-  const terrain = land.terrain??view.scene.children.filter(
-    (m) => m.material === land.material,
-  );
+  const terrain =
+    land.terrain ??
+    view.scene.children.filter((m) => m.material === land.material);
+  let peakId = null,
+    prior = null;
+  function solo(enable) {
+    if (!full || !peakId) return;
+    interrupt();
+    if (enable) {
+      prior = { s, flight, place };
+      const geometry = land.peaks.get(peakId).geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const { min: lo, max: hi } = geometry.boundingBox;
+      const cx = (lo.x + hi.x) * 0.5,
+        cz = (lo.z + hi.z) * 0.5;
+      const reach = Math.max(hi.z - lo.z, hi.x - lo.x);
+      const span = Math.max(
+        1.83 * hi.y,
+        0.87 * reach + 1.02 * hi.y,
+        (1.39 * reach * innerHeight) / innerWidth,
+        65,
+      );
+      s = pose(cx, hi.y * 0.37, cz, s.yaw / rad, 25, span);
+      flight = false;
+      keys.clear();
+      land.isolate(peakId);
+    } else if (prior) {
+      ({ s, flight, place } = prior);
+      prior = null;
+      land.isolate(null);
+    }
+    clearance(s);
+    refresh();
+  }
+  if (full) $("solo").onclick = () => solo(!land.only);
   function surfacePoint(x, y) {
     const cam = view.project(s);
     ray.setFromCamera(
@@ -88,7 +124,10 @@ export async function start({buildTerrain,populate,route,scroll}) {
       cam,
     );
     const hit = ray
-      .intersectObjects(terrain, false)
+      .intersectObjects(
+        land.only ? [land.peaks.get(land.only)] : terrain,
+        false,
+      )
       .find((q) => q.point.y > 0.1);
     if (hit) return hit.point;
     return ray.ray.intersectPlane(
@@ -98,13 +137,16 @@ export async function start({buildTerrain,populate,route,scroll}) {
   }
   function ceiling(x, z) {
     const streamH =
-      z > 132 && z < 455 && Math.abs(x - stream(z)) < channelWidth(z)
+      !land.only &&
+      z > 132 &&
+      z < 455 &&
+      Math.abs(x - stream(z)) < channelWidth(z)
         ? waterLevel(z)
         : 0;
     return Math.max(land.ground(x, z), streamH, 0) + 1.8;
   }
   function constrain(c) {
-    c.x = clamp(c.x, lo-120, hi+120);
+    c.x = clamp(c.x, lo - 120, hi + 120);
     c.z = clamp(c.z, -1310, 1090);
     c.y = clamp(c.y, ceiling(c.x, c.z), 1490);
   }
@@ -123,7 +165,36 @@ export async function start({buildTerrain,populate,route,scroll}) {
       target.y +
       u * look.y -
       ceiling(target.x + u * look.x, target.z + u * look.z);
-    while (end < 1550 && available(end) < 0) end += 2;
+    // In a solid mountain the pivot is often deep inside the body. A camera
+      // barely above the surface compresses a nominal 8-unit view into a
+      // microscopic strip. Keep the last part of the view ray clear.
+      if(full && d<1550 && !p.fixedLens && !p.dolly){
+        const ratio=.53;
+        let start=0;
+        // Find the exit from the target's own slope before considering a
+        // foreground wall. Refine the crossing to avoid two-unit steps.
+        if(available(0)<0){
+          while(start<1100&&available(start)<0)start+=2;
+          let lo=Math.max(0,start-2),hi=start;
+          for(let i=0;i<10;i++){
+            const middle=.5*(lo+hi);
+            if(available(middle)<0)lo=middle;else hi=middle;
+          }
+          end=Math.max(d,hi/ratio);
+        }
+        // A second ridge may be in front of the selected one.
+        for(let j=0;j<4&&end<1550;j++){
+          let last=0;
+          for(let n=0;n<=12;n++){
+            const u=end*(1-n*.038);
+            if(available(u)<0){last=u;break}
+          }
+          if(!last)break;
+          while(last<1550&&available(last)<0)last+=1;
+          end=Math.max(end,last/ratio);
+        }
+      }
+      while (end < 1550 && available(end) < 0) end += 2;
     p.clearance = end;
   }
   function tell(text) {
@@ -137,6 +208,11 @@ export async function start({buildTerrain,populate,route,scroll}) {
     $("rev").setAttribute("aria-pressed", run === -1);
     $("play").setAttribute("aria-label", run ? "暂停" : "播放");
     icon($("play"), run ? "pause" : "play");
+    if (full) {
+      $("solo").hidden = !peakId;
+      $("solo").setAttribute("aria-pressed", !!land.only);
+      $("solo").textContent = land.only ? "回山群" : "独峰";
+    }
     $("where").textContent = place;
     $("pad").hidden = !flight;
     $("goto").setAttribute("aria-expanded", !$("places").hidden);
@@ -164,8 +240,13 @@ export async function start({buildTerrain,populate,route,scroll}) {
     closeList();
     hintUntil = 0;
   }
-  function select(p, title) {
+  function select(p, title, preserve = false) {
     interrupt();
+    if (full && !preserve) {
+      peakId = p.mountain || null;
+      prior = null;
+      land.isolate(null);
+    }
     flight = false;
     keys.clear();
     s = { ...p, target: p.target.clone() };
@@ -191,6 +272,11 @@ export async function start({buildTerrain,populate,route,scroll}) {
     };
   }
   function seek(t, d = 0) {
+    if (full) {
+      peakId = null;
+      prior = null;
+      land.isolate(null);
+    }
     flight = false;
     transition = null;
     keys.clear();
@@ -198,7 +284,7 @@ export async function start({buildTerrain,populate,route,scroll}) {
     time = clamp(t, 0, 30);
     s = frameAt(time);
     run = d;
-    place = full?"全卷漫游":"山谷漫游";
+    place = full ? "全卷漫游" : "山谷漫游";
     hintUntil = 0;
     refresh();
   }
@@ -239,7 +325,7 @@ export async function start({buildTerrain,populate,route,scroll}) {
     }
     flight = false;
     keys.clear();
-    place = full?"群山环绕":"山谷环绕";
+    place = full ? "群山环绕" : "山谷环绕";
     refresh();
   }
   function flyBy(dx, dy, dz) {
@@ -265,7 +351,14 @@ export async function start({buildTerrain,populate,route,scroll}) {
     if (s.eye) {
       const h = s.eye.y - ceiling(s.eye.x, s.eye.z);
       flyBy(0, 0, -Math.log(f) * clamp(9 + h * 0.88, 6, 185));
-    } else s.span = clamp(s.span * f, 3.4, full?Math.max(2400, (hi-lo)*innerHeight/innerWidth*1.12):1760);
+    } else
+      s.span = clamp(
+        s.span * f,
+        3.4,
+        full
+          ? Math.max(2400, (((hi - lo) * innerHeight) / innerWidth) * 1.12)
+          : 1760,
+      );
   }
   function move(dx, dy, panning) {
     manual();
@@ -292,12 +385,19 @@ export async function start({buildTerrain,populate,route,scroll}) {
   function focus(x, y) {
     manual();
     const pos = surfacePoint(x, y);
-    if (!pos || pos.x < lo-130 || pos.x > hi+70 || pos.z < -1090 || pos.z > 880)
+    if (
+      !pos ||
+      pos.x < lo - 130 ||
+      pos.x > hi + 70 ||
+      pos.z < -1090 ||
+      pos.z > 880
+    )
       return;
     const span = clamp(s.span * 0.28, 6, 150);
     select(
       { target: pos, yaw: s.yaw, tilt: clamp(s.tilt, 0.12, 1.53), span },
       "山石近观",
+      true,
     );
   }
 
@@ -373,12 +473,13 @@ export async function start({buildTerrain,populate,route,scroll}) {
   function compare() {
     if (!proof) {
       interrupt();
-      stored = { s, flight, place };
+      stored = { s, flight, place, only: land.only };
+      if (full) land.isolate(null);
       proof = true;
       flight = false;
       keys.clear();
-      s = full?scroll.reference(stored.s):opening();
-      if(!full)$("original").src = "./valley/ridge.jpg";
+      s = full ? scroll.reference(stored.s) : opening();
+      if (!full) $("original").src = "./valley/ridge.jpg";
       $("proof").hidden = false;
       $("ui").hidden = true;
       $("split").value = "500";
@@ -387,13 +488,17 @@ export async function start({buildTerrain,populate,route,scroll}) {
     } else {
       proof = false;
       ({ s, flight, place } = stored);
+      if (full) land.isolate(stored.only);
       $("proof").hidden = true;
       $("ui").hidden = false;
       refresh();
     }
   }
   function resize() {
-    if(full){if(proof)scroll.split(s,land);return}
+    if (full) {
+      if (proof) scroll.split(s, land);
+      return;
+    }
     if (proof) s = opening();
     $("proof").style.setProperty(
       "--cx",
@@ -429,6 +534,7 @@ export async function start({buildTerrain,populate,route,scroll}) {
     motion = !motion;
     refresh();
   };
+  $("closeList").onclick = closeList;
   $("goto").onclick = () => {
     $("places").hidden = !$("places").hidden;
     $("goto").setAttribute("aria-expanded", !$("places").hidden);
@@ -451,15 +557,16 @@ export async function start({buildTerrain,populate,route,scroll}) {
     }
   };
   if (!document.fullscreenEnabled) $("full").hidden = true;
-  if(full)scroll.attach(destinations,visit,()=>s,select,land);
-  else for (const [i, [name, id, p]] of destinations.entries()) {
-    const b = document.createElement("button");
-    b.dataset.id = id;
-    b.innerHTML =
-      "<small>" + String(i + 1).padStart(2, "0") + "</small>" + name;
-    b.onclick = () => select(p, name);
-    $("destinations").append(b);
-  }
+  if (full) scroll.attach(destinations, visit, () => s, select, land);
+  else
+    for (const [i, [name, id, p]] of destinations.entries()) {
+      const b = document.createElement("button");
+      b.dataset.id = id;
+      b.innerHTML =
+        "<small>" + String(i + 1).padStart(2, "0") + "</small>" + name;
+      b.onclick = () => select(p, name);
+      $("destinations").append(b);
+    }
   for (const b of $("pad").querySelectorAll("button")) {
     b.onpointerdown = (e) => {
       e.preventDefault();
@@ -473,7 +580,7 @@ export async function start({buildTerrain,populate,route,scroll}) {
         () => keys.delete(b.dataset.key);
   }
   addEventListener("keydown", (e) => {
-    if(e.target?.type==="search"&&e.key!=="Escape")return;
+    if (e.target?.type === "search" && e.key !== "Escape") return;
     if ($("guide").open || e.altKey || e.ctrlKey || e.metaKey) return;
     const k = e.key.toLowerCase();
     if (proof) {
@@ -553,7 +660,10 @@ export async function start({buildTerrain,populate,route,scroll}) {
     hamlet.animate(clock);
     water(clock);
     if (!s.eye) clearance(s);
-    if(full){land.clock.value=clock;scroll.follow(s,time,run);}
+    if (full) {
+      land.clock.value = clock;
+      scroll.follow(s, time, run);
+    }
     view.draw(s, clock);
     frames++;
     const angle = Math.round(s.yaw / rad);
@@ -599,17 +709,19 @@ export async function start({buildTerrain,populate,route,scroll}) {
         for (let j = 0; j < 3; j++) rgb[j] += pixels[i + j] / 81;
       return { x, y, rgb };
     };
-    if(full){
-      window.visit=visit;
-      window.inspectScroll=()=>land.features;
-      window.inspectPose=(id,yaw,tilt,span)=>{
-        if(!visit(id))throw Error(id);
-        if(yaw!=null)s.yaw=yaw*rad;
-        if(tilt!=null)s.tilt=tilt*rad;
-        if(span!=null)s.span=span;
-        update(0,performance.now());
-        return window.review()
-      }
+    if (full) {
+      window.visit = visit;
+      window.peakIds = [...land.peaks.keys()];
+      window.inspectScroll = () => land.features;
+      window.inspectPose = (id, yaw, tilt, span, isolate = false) => {
+        if (!visit(id)) throw Error(id);
+        if (isolate) solo(true);
+        if (yaw != null) s.yaw = yaw * rad;
+        if (tilt != null) s.tilt = tilt * rad;
+        if (span != null) s.span = span;
+        update(0, performance.now());
+        return window.review();
+      };
     }
     window.frame = (yaw, tilt, span) => {
       s = opening();
@@ -635,6 +747,7 @@ export async function start({buildTerrain,populate,route,scroll}) {
       trees: hamlet.roots.length,
       houses: hamlet.houses.length,
       peaks: land.peaks.size,
+      isolated: !!land.only,
       draw: view.r.info.render.calls,
     });
     if (!params.has("ui")) {
@@ -642,14 +755,17 @@ export async function start({buildTerrain,populate,route,scroll}) {
       motion = false;
     }
   }
-  if(!visit(params.get("at")))tell("拖动环绕　·　滚轮或双指缩放　·　双击近看");
+  if (params.has("solo") && full && visit(params.get("at")) && peakId)
+    solo(true);
+  else if (!visit(params.get("at")))
+    tell("拖动环绕　·　滚轮或双指缩放　·　双击近看");
   refresh();
   update(0, performance.now());
   $("loading").hidden = true;
   window.ready = true;
   requestAnimationFrame(frame);
 }
-export function reportFailure(err){
+export function reportFailure(err) {
   console.error(err);
   $("message").textContent = "载入失败，请刷新页面。" + err.message;
   $("loading").querySelector("i").hidden = true;

@@ -39,9 +39,17 @@ vec2 strokes(vec2 uv,float pitch){
  return vec2(tone,.39*rift+.55*rib+.35*form);
 }
 vec2 cun(vec3 q,vec3 weight,float pitch){
+ #ifdef FULL_SCROLL
+ // Shear only within each chart. Mixing the omitted coordinate back
+ // into the chart can collapse a whole triangle onto one line.
+ vec2 a=strokes(vec2(q.x+.23*q.y,q.y-.11*q.x),pitch);
+ vec2 b=strokes(vec2(q.z-.16*q.y,q.y+.13*q.z),pitch);
+ vec2 c=strokes(vec2(q.x+.09*q.z,q.z-.15*q.x),pitch);
+ #else
  vec2 a=strokes(vec2(q.x+.35*q.y,q.y-.23*q.z),pitch);
  vec2 b=strokes(vec2(q.z-.21*q.y,q.y+.22*q.x),pitch);
  vec2 c=strokes(vec2(q.x+.09*q.z,q.z-.13*q.x),pitch);
+ #endif
  return a*weight.z+b*weight.x+c*weight.y;
 }
 float flakes(vec3 a,vec3 wt){

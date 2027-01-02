@@ -1,7 +1,7 @@
-import {buildTerrain} from "./terrain.js";
-import {populate} from "./village.js";
-import {start,reportFailure} from "./controller.js";
-function route(land,hamlet,{pose,opening,spot}){
+import { buildTerrain } from "./terrain.js";
+import { populate } from "./village.js";
+import { start, reportFailure } from "./controller.js";
+function route(land, hamlet, { pose, opening, spot }) {
   function summit(id, yaw, tilt, span) {
     const p = land.peaks.get(id).geometry.attributes.position;
     return pose(p.getX(0), p.getY(0) - span * 0.2, p.getZ(0), yaw, tilt, span);
@@ -31,6 +31,6 @@ function route(land,hamlet,{pose,opening,spot}){
     { ...opening(), yaw: 2 * Math.PI },
   ];
   const stamps = [0, 3, 6, 10, 13, 16, 20, 24, 27, 30];
-return {destinations,stops,stamps}
+  return { destinations, stops, stamps };
 }
-start({buildTerrain,populate,route}).catch(reportFailure);
+start({ buildTerrain, populate, route }).catch(reportFailure);

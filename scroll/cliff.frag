@@ -2,16 +2,22 @@ precision highp float;
 uniform sampler2D marks,exclusions;
 uniform vec3 lapis,green,verdigris,ochre,inkstone;
 uniform float ridgeScale,farHill;
-varying vec3 p,N,bands;
+varying vec3 p,N,bands,localRock;
 varying vec2 uvRock;
 #include_scan
 #include_marks
 void main(){
  if(p.y<0.)discard;
  vec3 n=normalize(N);
- vec3 wt=pow(abs(n),vec3(2.75));
+ vec3 plane=abs(normalize(cross(dFdx(localRock),dFdy(localRock))));
+ vec3 wt=pow(abs(n)+.23,vec3(1.7))*plane*plane;
  wt/=max(.01,dot(wt,vec3(1.)));
- float pitch=max(length(dFdx(p)),length(dFdy(p)));
+ // Measure the smaller singular value of the screen-to-surface footprint.
+ // At a grazing angle only one axis expands. Preserve detail along the other.
+ vec3 px=dFdx(localRock),py=dFdy(localRock);
+ float aa=dot(px,px),bb=dot(py,py),ab=dot(px,py);
+ float major=sqrt(max(1e-12,.5*(aa+bb+length(vec2(aa-bb,2.*ab)))));
+ float pitch=length(cross(px,py))/major;
  vec2 xy=chart(p);
  vec3 scan=sampleInk(xy);
  float mask=texture2D(exclusions,vec2((xy.x-1880.)/37414.,xy.y/1600.)).r;
@@ -44,18 +50,22 @@ void main(){
  float mixInk=(1.-carved)*(.52-.33*smoothstep(.61,1.,t));
  stone=mix(stone,motif*(.955+.077*n.x+.073*n.y+.048*curve),mixInk);
  stone+=.053*rock.y+.067*midRock.y+.057*ledge+.053*strand;
+ // Suppress streaks at stretched registration charts. The replacement is
+ // anchored to this crest's palette and three physical surface axes.
+ float grazing=1.-smoothstep(.09,.48,abs(n.z*.914316+n.y*.405));
  vec3 pigment=mix(stone,scan,native);
+ pigment=mix(pigment,mineral*(.94+.089*n.x+.071*n.z+.114*curve)+.68*rock.x+.46*midRock.x,.41*grazing);
  // Continuous bands of cliff strata and mineral grain, fixed to the surface.
  float near=1.-smoothstep(.16,.88,pitch);
  float mid=1.-smoothstep(.14,.48,pitch);
  float micro=1.-smoothstep(.033,.18,pitch);
  float fleck=1.-smoothstep(.007,.039,pitch);
- vec2 small=cun(p/6.8+vec3(7.,-24.,4.),wt,pitch/6.8);
- vec2 grain=cun(p/1.24+vec3(5.,4.,11.),wt,pitch/1.24);
- float pressed=flakes(p/19.+.27,wt)*.47*mid
-              +flakes(p/4.45+.54,wt)*.48*micro
-              +flakes(p/1.02,wt)*.33*fleck
-              +flakes(p/.32+.76,wt)*.17*(1.-smoothstep(.002,.016,pitch));
+ vec2 small=cun(localRock/6.8+vec3(7.,-24.,4.),wt,pitch/6.8);
+ vec2 grain=cun(localRock/1.24+vec3(5.,4.,11.),wt,pitch/1.24);
+ float pressed=flakes(localRock/19.+.27,wt)*.47*mid
+              +flakes(localRock/4.45+.54,wt)*.48*micro
+              +flakes(localRock/1.02,wt)*.33*fleck
+              +flakes(localRock/.32+.76,wt)*.17*(1.-smoothstep(.002,.016,pitch));
  pigment+=near*vec3(.81,.72,.53)*(small.x+.42*midRock.x);
  pigment+=micro*vec3(.68,.61,.45)*grain.x;
  pigment+=vec3(-.035,.01,.041)*(small.y*near+.66*grain.y*micro);
