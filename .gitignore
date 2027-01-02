@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-valley/
+dist-scroll/
 *.log
 .env
 .env.*

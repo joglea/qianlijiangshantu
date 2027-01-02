@@ -1,14 +1,20 @@
 # 千里江山图 · 入画
 
+## 全卷入画 · 第四十四版
+
+[实体全卷](scroll.html) 包括 128 座独立山峰、连续江岸、林木和村落。拖动上方长卷选段，点「寻山」可按编号检索，选定山峰后点「独峰」可单看该山与坡麓。点「原画对照」可核对当地正面，退出后回到原机位。
+
+运行 `npm run bake:scroll` 生成本地取色和建模数据，运行 `npm run build:scroll` 生成可独立静态部署的 `dist-scroll/`。输入文件、验收命令和推演范围见 [全卷验收记录](checks/v44/README.md)。
+
 ## 云起千峰 · 第四十三版
 
-先看 [实体山谷](valley.html)，支持自由环绕、缩放、飞行、原画对照和 30 秒路线正放与倒放。首批覆盖开卷山谷与 M-0906 近景。全卷继续从 [第四十一版](index.html) 进入。两者通过「近观山水」与「游览指南」互相切换。
+先看 [实体山谷](valley.html)，支持自由环绕、缩放、飞行、原画对照和 30 秒路线正放与倒放。首批覆盖开卷山谷与 M-0906 近景。高斯全卷从 [第四十一版](index.html) 进入。两者通过「近观山水」与「游览指南」互相切换。
 
 独立版使用 `npm run build:valley` 生成到 `dist-valley/`，部署时把目录内的全部内容放在同一个静态站点。资源准备、坐标、复测和已知差异见 [山谷验收记录](checks/v43/README.md)。
 
 ## 运行网页
 
-Git 仓库包含网页、着色器、索引、生成程序与测试源码。模型数据、原卷、历史包与验收截图随本地交付物保存。使用完整工程包时，直接在含 package.json 和 public 的目录执行下列命令。仅从 Git 克隆时，先从同版本工程包复制整个 `public/`，其中包括 `atlas/`、`relief/`、`register/`、字体、授权说明和附属页面。只有静态网页包时，可将包内除 `assets/`、`index.html`、`valley.html`、`folio.html`、`mountains.html`、`forms.html`、`review.html` 外的内容按原目录放进 `public/`。缺少资源会使模型加载失败。
+Git 仓库包含网页、着色器、索引、生成程序与测试源码。模型数据、原卷、历史包与验收截图随本地交付物保存。使用完整工程包时，直接在含 package.json 和 public 的目录执行下列命令。仅从 Git 克隆时，先从同版本工程包复制整个 `public/`，其中包括 `atlas/`、`relief/`、`register/`、字体、授权说明和附属页面。只有静态网页包时，可将包内除 `assets/`、`index.html`、`scroll.html`、`valley.html`、`folio.html`、`mountains.html`、`forms.html`、`review.html` 外的内容按原目录放进 `public/`。缺少资源会使模型加载失败。
 
 ```sh
 npm install
