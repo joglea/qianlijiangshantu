@@ -30,6 +30,12 @@ void main(){
   float gap=max(max(left,right),max(up,down))-depth;
   float slope=min(min(abs(left-depth),abs(right-depth)),min(abs(up-depth),abs(down-depth)));
   float rim=smoothstep(5.,82.,gap-2.*slope);
+  #ifdef FULL_SCROLL
+  // Pigment is fixed at the object, including the distant blue washes.
+  c*=1.-vec3(.237,.201,.18)*rim*ink*(.91+.24*grain);
+  c=mix(silk,c,texture2D(image,st).a);
+  weave*=.52;
+  #else
   float distanceFog=smoothstep(142.,1150.,depth+wash*43.);
   float lake=1.-step(.5,texture2D(image,st).a);
   float a=smoothstep(110.,930.,depth)*.075;
@@ -38,6 +44,7 @@ void main(){
   float bankFade=mix(smoothstep(528.,965.,depth+wash*49.)*air,smoothstep(-128.,406.,depth+wash*39.),lake);
   c=mix(c,silk,bankFade);
   weave*=mix(.56,1.,bankFade);
+  #endif
  }
  gl_FragColor=vec4(c+weave,1.);
 }

@@ -6,7 +6,7 @@ export function orbitDistance(s) {
   const k = s.fixedLens ? 1 / flyLens : (1 - smooth(50, 696, s.span)) / 1.5;
   return s.span / Math.max(1e-5, mix(k, 1 / flyLens, s.dolly || 0));
 }
-export function createView(canvas) {
+export function createView(canvas,scroll=false) {
   const r = new T.WebGLRenderer({
     canvas,
     antialias: false,
@@ -16,7 +16,7 @@ export function createView(canvas) {
   r.outputColorSpace = T.LinearSRGBColorSpace;
   const scene = new T.Scene();
   scene.background = new T.Color(0);
-  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 12000);
+  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, scroll?42000:12000);
   const cam = new T.PerspectiveCamera(44, 1, 0.14, 10600);
   const buffer = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -36,6 +36,7 @@ export function createView(canvas) {
       vertexShader:
         "varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: paper,
+      defines:scroll?{FULL_SCROLL:1}:{},
       uniforms: u,
       depthTest: false,
       depthWrite: false,
@@ -65,7 +66,7 @@ export function createView(canvas) {
     let d = eye ? 1 : orbitDistance(s);
     const aspect = innerWidth / innerHeight;
     if (!eye && span / d < 0.0001) {
-      d = 4600;
+      d = scroll?20500:4600;
       camera = ortho;
       const b = 0.5 * span;
       Object.assign(ortho, {

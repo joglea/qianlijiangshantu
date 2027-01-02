@@ -101,6 +101,7 @@ export default defineConfig({
       input: [
         "index.html",
         "valley.html",
+        "scroll.html",
         "folio.html",
         "mountains.html",
         "review.html",

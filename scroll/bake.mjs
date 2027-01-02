@@ -101,7 +101,8 @@ fs.writeFileSync(
 console.log(peaks.length, shores.length, objects.length, pages);
 if (!process.argv.includes("--survey-only")) {
   const src = "reference/scroll.jpg";
-  const meta = await sharp(src).metadata();
+  await sharp(src).extract({left:1880,top:0,width:37414,height:1600}).resize(1450,75,{fit:"fill"}).jpeg({quality:95}).toFile(dir+"ribbon.jpg");
+ const meta = await sharp(src).metadata();
   assert.equal(meta.width, width);
   assert.equal(meta.height, height);
   for (const [i, { left, w }] of pages.entries())

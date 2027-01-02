@@ -125,7 +125,9 @@ const forward = {
   "M-0703": 35,
   "M-0804": 70,
   "M-0808": 20,
+  "M-0902": 81,
   "M-0903": 25,
+  "M-1206": 10,
   "M-0910": 50,
   "M-1002": 25,
   "M-1006": 10,
@@ -145,6 +147,7 @@ export function loft(spec, seed, boats) {
   const stride = n + 1,
     bottom = 2 * m + 2,
     len = (bottom + 1) * stride;
+  const verso=new Float32Array(len*2);
   const p = new Float32Array(len * 3),
     info = new Float32Array(len * 3);
   const indices = new (len > 65535 ? Uint32Array : Uint16Array)(
@@ -183,7 +186,7 @@ export function loft(spec, seed, boats) {
     const ridgeline = (toe + crownBase + rise - relief - 480) / S;
     const reach = (relief - rise) / S;
     const rear =
-      rise *
+      (rise+.67*crownBase) *
       min(1.57, run) *
       (0.86 + 0.13 * cos(u * 11 - phase) + 0.045 * sin(26 * u + phase));
     const span = main ? u * 12 + phase : x * 0.054 + phase;
@@ -214,17 +217,21 @@ export function loft(spec, seed, boats) {
       const r =
         (front ? reach : rear) *
         (0.118 * branch + 0.042 * sin(a + q * 3) + 0.009 * nick);
-      const z = ridgeline + sign * (t * (front ? reach : rear) + g * r);
+      const z = ridgeline + sign * (t * (front ? reach : rear) + g * r)+ (front?.57*crownBase*smooth(.62,1,t):0);
       const X =
-        x + min(width * 0.024, 4.2) * q * sin(PI * u) * sin(u * 5 + phase);
+        x + min(width * (front?.029:.105), front?5.5:28) * q * sin(PI * u) * sin(u * 4.25 + phase + q*1.65);
       const ink = crest * 0.33 + branch * 0.62 + nick * 0.091;
       const dv = front ? t * relief : (rise - S * rear) * t;
-      const rib = g * min(26, relief * 0.104) * (front ? 0.57 : 1.12);
+      const rib = g * min(28, relief * 0.12) * (front ? 0.54 : 1.13);
       let y = height(v + dv, z) + rib * ink;
       if (!front) y = min(y, height(v + t * relief * 0.03, z));
       // Submerge the full perimeter, including both edges of each shore.
       const taper = smooth(0, main ? 12 : 20, min(x - start, end - x));
-      y = mix(y, -5, smooth(0.82, 1, t) * (1 - 0.66 * taper));
+      y=mix(y,-4,smooth(front?.69:.48,1,t)*(.96+.04*(1-taper)));
+      if(j===1||j===bottom-1)y=-3;
+      const mirror=2*(i+j*stride);
+      verso[mirror]=x+g*min(width*.071,14)*(branch+.5*sin(4*q+phase));
+      verso[mirror+1]=v+relief*clamp(.025+.78*t+.085*g*ink);
       if (j === 0 || j === bottom) y = -6;
       if (X > 777 && X < 1029 && z > 108 && z < 501) {
         const w = channelWidth(z);
@@ -276,9 +283,7 @@ export function loft(spec, seed, boats) {
     tri(n, j * stride + n, (j + 1) * stride + n);
   }
   if (cursor !== indices.length) throw Error("Unclosed " + id);
-  return {
-    id,
-    main,
+  return {verso,id,main,
     n,
     m,
     p,
@@ -290,6 +295,38 @@ export function loft(spec, seed, boats) {
     palette: spec.palette,
   };
 }
+// Low, irregular talus shelves join the high skirts to the shared lake.
+// They are clipped around moorings and use the same height and occlusion pass.
+function skirt(part,i,boats){
+ const {p:surface,peak,box,palette}=part;
+ const [cx,cy,cz]=surface.subarray(3*peak,3*peak+3);
+ const w=clamp(box[2]*.81,58,260),d=clamp(cy*1.64,68,338);
+ const n=48,m=54,len=(n+1)*(m+1);
+ const p=new Float32Array(3*len),info=new Float32Array(3*len),verso=new Float32Array(2*len),indices=new Uint16Array(6*n*m);
+ const channels=boats.filter(o=>abs(o.x-cx)<w+o.w);
+ const h=clamp(cy*.32,7,78),phase=i*3.66;
+ let cursor=0;
+ for(let j=0;j<=m;j++)for(let a=0;a<=n;a++){
+   const u=a*2/n-1,t=j*2/m-1,q=j*(n+1)+a;
+   const x=clamp(cx+w*u,left,right),z=cz+d*(t-.12);
+   const wave=.55*sin(.074*x+.044*z+phase)+.28*sin(.147*x-.056*z)+.17*cos(.21*z+.082*x);
+   const s=u+.1*sin(phase+t*4);
+   const lump=1-1.17*s*s-1.13*t*t+.12*sin(4*u+2*t+phase)+.058*wave;
+   let y=h*lump*(.8+.2*cos(4*t+phase))+.083*h*wave-4;
+   if(j===0||a===0||j===m||a===n)y=-7;
+   if(x>777&&x<1029&&z>108&&z<501)y=mix(y,min(y,waterLevel(z)-3),smooth(channelWidth(z)+18,channelWidth(z)-1,abs(x-stream(z)))*smooth(114,154,z)*smooth(497,442,z));
+   if(x>6350&&x<6760&&z>80&&z<385)y=mix(y,min(y,-2),smooth(6365,6418,x)*smooth(6750,6700,x)*smooth(88,160,z)*smooth(385,323,z));
+   for(const b of channels)if(abs(x-b.x)<b.w+10)y=mix(y,min(y,-1),smooth(b.w+9,b.w*.55,abs(x-b.x))*smooth(b.d+17,b.d,abs(z-b.z)));
+   p[q*3]=x;p[q*3+1]=max(-8,y);p[q*3+2]=z;
+   info[q*3]=wave; info[q*3+1]=clamp(.96-.45*y/h);info[q*3+2]=smooth(-.18,.73,t);
+   verso[q*2]=box[0]+box[2]*(.5+.29*u+.05*wave);
+   verso[q*2+1]=box[1]+box[3]*(.84-.33*y/h);
+   if(a<n&&j<m){
+    const k=q+n+1;indices.set([q,k,q+1,q+1,k,k+1],cursor);cursor+=6;
+   }
+ }
+ return {id:"坡麓"+i,main:false,n,m,p,info,verso,indices,palette,peak:Math.floor(len/2)};
+}
 export function relief(model) {
   const { peaks, shores, objects } = model;
   const groundMap = field(-1560, 1250, 2.1, 0),
@@ -298,6 +335,7 @@ export function relief(model) {
     .filter((o) => o.type === "B")
     .map((o) => ({ ...o, z: (o.v - 480) / S, d: Math.max(6, 0.39 * o.w) }));
   const parts = [...peaks, ...shores].map((o, i) => loft(o, i + 1, boats));
+ for(const [i,obj] of parts.slice(0,peaks.length).entries())parts.push(skirt(obj,i,boats));
   for (const { p, indices } of parts) {
     for (let f = 0; f < indices.length; f += 3) {
       let i = indices[f] * 3,
