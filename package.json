@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "bake:scroll": "node scroll/bake.mjs",
     "bake:valley": "node valley/bake.mjs",
     "build": "vite build",
     "build:valley": "node valley/release.mjs",

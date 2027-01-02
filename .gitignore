@@ -121,6 +121,10 @@ checks/v41/*
 checks/v43/*
 !checks/v43/*.mjs
 !checks/v43/README.md
+!checks/v44/
+checks/v44/*
+!checks/v44/*.mjs
+!checks/v44/README.md
 checks/v13/*
 checks/v14/*
 !checks/v13/*.mjs
